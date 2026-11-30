@@ -1,0 +1,27 @@
+DOCUMENTATION:
+  name: wtf_cvars
+  version_added: 0.1.0
+  short_description: Parse a World of Warcraft WTF file
+  description:
+    - 'Parse a C(SET name "value") file (C(Config.wtf), C(config-cache.wtf)) into a C({name: value}) mapping.'
+  author: Ivan Sichmann Freitas (@ISF)
+  positional: b64
+  options:
+    _input:
+      description: File content, as text or (with O(b64=true)) the C(content) of M(ansible.builtin.slurp).
+      type: str
+      required: true
+    b64:
+      description: Input is base64 (slurp output).
+      type: bool
+      default: false
+EXAMPLES: |
+  - ansible.builtin.slurp:
+      src: /Applications/World of Warcraft/_retail_/WTF/Account/12345678#1/Realm/Charname/config-cache.wtf
+    register: file
+  - ansible.builtin.debug:
+      msg: "{{ file.content | wowconfig.client.wtf_cvars(b64=true) }}"
+RETURN:
+  _value:
+    description: 'Mapping of CVar name (as written) to value.'
+    type: dict

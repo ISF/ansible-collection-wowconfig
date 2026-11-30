@@ -1,0 +1,113 @@
+---
+argument_specs:
+  main:
+    short_description: World of Warcraft client settings and key bindings as code
+    description:
+      - Manages per-character and account-wide settings (C(config-cache.wtf)),
+        key bindings (C(bindings-cache.wtf)) and client-wide CVars (C(Config.wtf)).
+      - Fails if the game is running. Takes no backups; back up the C(WTF) folder yourself.
+    author: Ivan Sichmann Freitas (@ISF)
+    options:
+      wow_client_install_dir:
+        type: str
+        description: Game folder (holding C(_retail_) etc.). Defaults to the installer default for the platform.
+      wow_client_flavor:
+        type: str
+        default: _retail_
+        description: Flavor folder, e.g. C(_retail_), C(_classic_), C(_classic_era_), C(_forever_).
+      wow_client_account:
+        type: str
+        default: ""
+        description: Folder name under C(WTF/Account/). Required for account and character settings.
+      wow_client_characters:
+        type: list
+        elements: dict
+        default: []
+        description: Characters to manage.
+        options:
+          realm:
+            type: str
+            required: true
+            description: Realm folder name under the account folder (may be a number on some flavors).
+          name:
+            type: str
+            required: true
+            description: Character folder name.
+          options:
+            type: dict
+            description: CVars for the character's C(config-cache.wtf). V(null) values remove the line.
+          options_mode:
+            type: str
+            choices: [merge, replace]
+            default: merge
+            description: See M(wowconfig.client.wtf_file) O(wowconfig.client.wtf_file#module:mode).
+          bindings:
+            type: dict
+            description: 'C(KEY: ACTION) for the character''s C(bindings-cache.wtf).'
+          modified_clicks:
+            type: dict
+            description: 'C(ACTION: MODIFIER) modified clicks (e.g. C(SELFCAST)).'
+          bindings_mode:
+            type: str
+            choices: [merge, replace]
+            default: merge
+            description: See M(wowconfig.client.wtf_file) O(wowconfig.client.wtf_file#module:mode).
+          bindings_seed:
+            type: str
+            choices: [account, none]
+            default: account
+            description:
+              - When the character has no own bindings file yet, start from the
+                account bindings (V(account)) or from nothing (V(none)).
+              - Creating the file makes the character use character-specific bindings.
+      wow_client_account_options:
+        type: dict
+        default: {}
+        description: CVars for the account's C(config-cache.wtf).
+      wow_client_account_options_mode:
+        type: str
+        choices: [merge, replace]
+        default: merge
+        description: Merge semantics for O(wow_client_account_options).
+      wow_client_account_bindings:
+        type: dict
+        default: {}
+        description: 'C(KEY: ACTION) for the account''s C(bindings-cache.wtf).'
+      wow_client_account_modified_clicks:
+        type: dict
+        default: {}
+        description: 'C(ACTION: MODIFIER) for the account''s C(bindings-cache.wtf).'
+      wow_client_account_bindings_mode:
+        type: str
+        choices: [merge, replace]
+        default: merge
+        description: Merge semantics for the account bindings.
+      wow_client_config:
+        type: dict
+        default: {}
+        description: Client-wide CVars merged into C(WTF/Config.wtf).
+      wow_client_server_sync:
+        type: bool
+        description:
+          - Blizzard's server-side copy of settings, key bindings and macros
+            (the O(wow_client_server_sync_cvars) CVars in C(Config.wtf)).
+          - Unset/V(null) (the default) leaves those CVars alone; the role does
+            not touch C(Config.wtf) for this unless you set V(true) or V(false).
+          - V(false) sets them to C(0), so the game keeps settings, bindings and
+            macros only in the local files and the managed files stay the source
+            of truth. V(true) sets them to C(1), the game's default, where the
+            server copy may be restored over local files.
+      wow_client_server_sync_cvars:
+        type: list
+        elements: str
+        default: [synchronizeSettings, synchronizeConfig, synchronizeBindings, synchronizeMacros]
+        description: CVars set by O(wow_client_server_sync).
+      wow_client_fail_if_running:
+        type: bool
+        default: true
+        description: Fail when a game process is running.
+      wow_client_process_names:
+        type: list
+        elements: str
+        default: [Wow, WowT, WowB, WowClassic, WowClassicT, WowClassicB, World of Warcraft]
+        description: Process names (without C(.exe)) that mean the game is running.

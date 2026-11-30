@@ -1,0 +1,22 @@
+---
+- name: "Options (config-cache.wtf): {{ wow_client_character.realm ~ '/' ~ wow_client_character.name }}"
+  wowconfig.client.wtf_file:
+    path: "{{ __wow_client_char_dir }}/config-cache.wtf"
+    format: cvars
+    mode: "{{ wow_client_character.options_mode | default('merge') }}"
+    cvars: "{{ wow_client_character.options }}"
+  when: wow_client_character.options is defined and wow_client_character.options is not none
+
+- name: "Key bindings (bindings-cache.wtf): {{ wow_client_character.realm ~ '/' ~ wow_client_character.name }}"
+  wowconfig.client.wtf_file:
+    path: "{{ __wow_client_char_dir }}/bindings-cache.wtf"
+    format: bindings
+    mode: "{{ wow_client_character.bindings_mode | default('merge') }}"
+    bindings: "{{ wow_client_character.bindings | default({}, true) }}"
+    modified_clicks: "{{ wow_client_character.modified_clicks | default({}, true) }}"
+    seed_path: >-
+      {{ (__wow_client_account_dir ~ '/bindings-cache.wtf')
+         if (wow_client_character.bindings_seed | default('account')) == 'account' else omit }}
+  when: >-
+    (wow_client_character.bindings | default(none)) is not none
+    or (wow_client_character.modified_clicks | default(none)) is not none

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Refuse direct pushes to main/master. GitHub branch protection is not
+# available for private repos on the free plan, so this local guard plus
+# "merge only when CI passes" stands in for it. Merges via `gh pr merge`
+# happen on GitHub and are unaffected.
+#
+# Install: ln -sf ../../scripts/pre-push .git/hooks/pre-push
+# Override (e.g. the first push of a brand-new repo):
+#   ALLOW_PUSH_MAIN=1 git push ...
+protected="^refs/heads/(main|master)$"
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [[ "$remote_ref" =~ $protected ]] && [ "${ALLOW_PUSH_MAIN:-}" != 1 ]; then
+    echo "pre-push: refusing to push to ${remote_ref#refs/heads/}: open a PR instead (override: ALLOW_PUSH_MAIN=1)" >&2
+    exit 1
+  fi
+done
+exit 0

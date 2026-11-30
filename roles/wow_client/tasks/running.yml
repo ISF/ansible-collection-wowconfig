@@ -1,0 +1,39 @@
+---
+# The game rewrites its WTF files when it exits, so changes made while it
+# runs are lost (or half-applied). Read-only checks: they also run in check mode.
+- name: List game processes (Windows)
+  ansible.windows.win_powershell:
+    script: |
+      param([string[]]$Names)
+      $Ansible.Changed = $false
+      @(Get-Process -Name $Names -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName })
+    parameters:
+      Names: "{{ wow_client_process_names }}"
+  register: __wow_client_ps_win
+  check_mode: false
+  when: __wow_client_windows | bool
+
+- name: List game processes (macOS/Linux)
+  ansible.builtin.command:
+    cmd: ps -A -o comm=
+  register: __wow_client_ps_posix
+  changed_when: false
+  check_mode: false
+  when: not (__wow_client_windows | bool)
+
+- name: Fail if the game is running
+  ansible.builtin.assert:
+    that: __wow_client_running | length == 0
+    fail_msg: >-
+      World of Warcraft is running ({{ __wow_client_running | unique | join(', ') }}).
+      Exit the game first: it rewrites these files on exit.
+    quiet: true
+  vars:
+    __wow_client_running: >-
+      {{ (__wow_client_ps_win.output | default([]) | map('string') | list)
+         if (__wow_client_windows | bool) else
+         (__wow_client_ps_posix.stdout_lines | default([])
+          | map('regex_replace', '^.*/', '')
+          | map('regex_replace', '(?i)\.exe$', '')
+          | map('lower')
+          | intersect(wow_client_process_names | map('lower') | list)) }}

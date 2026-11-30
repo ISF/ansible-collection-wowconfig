@@ -1,0 +1,24 @@
+---
+namespace: wowconfig
+name: client
+version: 0.1.0
+readme: README.md
+authors:
+  - Ivan Sichmann Freitas (@ISF)
+description: World of Warcraft client configuration as code (settings, key bindings) for Windows, macOS and Linux.
+license:
+  - GPL-3.0-or-later
+tags: [wow, warcraft, games, windows, macos, dotfiles]
+dependencies:
+  ansible.windows: ">=2.0.0"
+repository: https://github.com/ISF/ansible-collection-wowconfig
+issues: https://github.com/ISF/ansible-collection-wowconfig/issues
+build_ignore:
+  - .venv
+  - .pytest_cache
+  - tests/output
+  - "*.tar.gz"
+  - TODO.md
+  - Makefile
+  - scripts
+  - .github

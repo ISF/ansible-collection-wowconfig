@@ -1,0 +1,53 @@
+---
+- name: Check the account folder is set when account or character settings are managed
+  ansible.builtin.assert:
+    that: wow_client_account | length > 0
+    fail_msg: >-
+      wow_client_account is required (the folder name under
+      {{ __wow_client_wtf }}/Account/, e.g. "12345678#1").
+    quiet: true
+  when: >-
+    wow_client_characters | length > 0 or wow_client_account_options | length > 0
+    or wow_client_account_bindings | length > 0
+    or wow_client_account_modified_clicks | length > 0
+
+- name: Make sure the game is not running
+  ansible.builtin.include_tasks: running.yml
+  when: wow_client_fail_if_running
+
+- name: Client-wide CVars (Config.wtf)
+  wowconfig.client.wtf_file:
+    path: "{{ __wow_client_wtf }}/Config.wtf"
+    format: cvars
+    cvars: >-
+      {{ wow_client_config | combine(
+           {} if wow_client_server_sync is none else
+           dict(wow_client_server_sync_cvars | product([wow_client_server_sync | ternary('1', '0')]))) }}
+  when: wow_client_config | length > 0 or wow_client_server_sync is not none
+
+- name: Account options (config-cache.wtf)
+  wowconfig.client.wtf_file:
+    path: "{{ __wow_client_account_dir }}/config-cache.wtf"
+    format: cvars
+    mode: "{{ wow_client_account_options_mode }}"
+    cvars: "{{ wow_client_account_options }}"
+  when: wow_client_account_options | length > 0
+
+- name: Account key bindings (bindings-cache.wtf)
+  wowconfig.client.wtf_file:
+    path: "{{ __wow_client_account_dir }}/bindings-cache.wtf"
+    format: bindings
+    mode: "{{ wow_client_account_bindings_mode }}"
+    bindings: "{{ wow_client_account_bindings }}"
+    modified_clicks: "{{ wow_client_account_modified_clicks }}"
+  when: wow_client_account_bindings | length > 0 or wow_client_account_modified_clicks | length > 0
+
+- name: Characters
+  ansible.builtin.include_tasks: character.yml
+  loop: "{{ wow_client_characters }}"
+  loop_control:
+    loop_var: wow_client_character
+    label: "{{ wow_client_character.realm }}/{{ wow_client_character.name }}"
+  vars:
+    __wow_client_char_dir: >-
+      {{ __wow_client_account_dir }}/{{ wow_client_character.realm }}/{{ wow_client_character.name }}

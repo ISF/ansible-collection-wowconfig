@@ -1,0 +1,28 @@
+---
+# Placeholders: replace the account folder, realm and character folders with
+# the ones under <install>/<flavor>/WTF/Account/ on your machine.
+wow_client_install_dir: 'C:/Program Files (x86)/World of Warcraft'   # installer default
+wow_client_flavor: _retail_
+wow_client_account: '12345678#1'
+
+# Optional. Unset (the default) leaves the synchronize* CVars in Config.wtf
+# alone. false stops Blizzard's server copy of settings/bindings/macros from
+# being restored over the files managed here. See README "Server sync".
+wow_client_server_sync: false
+
+wow_client_characters:
+  - realm: Realm
+    name: Charname
+    options:
+      showQuestLevel: 1
+      cameraSavedDistance: ~        # null: drop the line, back to the default
+    bindings:
+      CTRL-1: MULTIACTIONBAR2BUTTON1
+      CTRL-2: MULTIACTIONBAR2BUTTON2
+      SHIFT-1: MULTIACTIONBAR1BUTTON1
+      V: MULTIACTIONBAR3BUTTON1
+      "`": INTERACTTARGET
+      "'": TOGGLEAUTORUN
+      BUTTON4: NONE                 # NONE: unbind a key that has a default
+    modified_clicks:
+      SELFCAST: NONE

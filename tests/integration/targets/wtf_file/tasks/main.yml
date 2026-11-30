@@ -1,0 +1,206 @@
+---
+# Runs against the controller/posix target; Windows uses the same controller
+# code with the ansible.windows modules.
+- name: Scratch WTF tree
+  ansible.builtin.tempfile:
+    state: directory
+  register: tmp
+
+- name: Lay out an account with one character
+  ansible.builtin.file:
+    path: "{{ tmp.path }}/WTF/Account/ACC/Realm/{{ item }}"
+    state: directory
+  loop: [Charname, Altname]
+
+- name: Copy fixture files
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ tmp.path }}/WTF/Account/ACC/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: account-bindings-cache.wtf, dest: bindings-cache.wtf }
+    - { src: character-bindings-cache.wtf, dest: Realm/Charname/bindings-cache.wtf }
+    - { src: character-config-cache.wtf, dest: Realm/Charname/config-cache.wtf }
+
+- name: Set paths
+  ansible.builtin.set_fact:
+    acc: "{{ tmp.path }}/WTF/Account/ACC"
+    char: "{{ tmp.path }}/WTF/Account/ACC/Realm/Charname"
+
+# --- cvars ---------------------------------------------------------------------
+- name: Options, check mode
+  wowconfig.client.wtf_file: &opts
+    path: "{{ char }}/config-cache.wtf"
+    format: cvars
+    cvars:
+      showQuestLevel: 0
+      cameraSavedPitch: ~
+      autoLootDefault: true
+  check_mode: true
+  diff: true
+  register: r_check
+
+- name: Check mode reported the change and wrote nothing
+  ansible.builtin.stat:
+    path: "{{ char }}/config-cache.wtf"
+    checksum_algorithm: sha1
+  register: st_check
+
+- ansible.builtin.assert:
+    that:
+      - r_check is changed
+      - r_check.changes.updated == ['SET showQuestLevel']
+      - r_check.changes.added == ['SET autoLootDefault']
+      - r_check.changes.removed == ['SET cameraSavedPitch']
+      - "'SET showQuestLevel \"0\"' in r_check.diff.after"
+      - st_check.stat.checksum == (lookup('ansible.builtin.file', 'character-config-cache.wtf', rstrip=false) | hash('sha1'))
+
+- name: Options, apply
+  wowconfig.client.wtf_file:
+    <<: *opts
+  register: r_apply
+
+- name: Read result
+  ansible.builtin.slurp:
+    src: "{{ char }}/config-cache.wtf"
+  register: s_opts
+
+- ansible.builtin.assert:
+    that:
+      - r_apply is changed
+      - r_apply.backup_file is not defined
+      - (s_opts.content | b64decode) is search('SET showQuestLevel "0"\r\n')
+      - (s_opts.content | b64decode) is search('SET autoLootDefault "1"\r\n$')
+      - (s_opts.content | b64decode) is not search('cameraSavedPitch')
+      # raw \x02 bytes survived the trip
+      - (s_opts.content | b64decode) is search('SET closedInfoFrames "\x02')
+
+- name: Options, second run
+  wowconfig.client.wtf_file:
+    <<: *opts
+  register: r_again
+
+- ansible.builtin.assert:
+    that: r_again is not changed
+
+# --- bindings ------------------------------------------------------------------
+- name: Bindings, merge
+  wowconfig.client.wtf_file:
+    path: "{{ char }}/bindings-cache.wtf"
+    format: bindings
+    bindings: { ctrl-1: MULTIACTIONBAR3BUTTON1, F: SPELL Fishing }
+    modified_clicks: { SELFCAST: ALT }
+  register: r_bind
+
+- ansible.builtin.slurp:
+    src: "{{ char }}/bindings-cache.wtf"
+  register: s_bind
+
+- ansible.builtin.assert:
+    that:
+      - r_bind is changed
+      - r_bind.backup_file is not defined
+      - (s_bind.content | b64decode) is search('^bind BUTTON4 NONE\r\nbind CTRL-1 MULTIACTIONBAR3BUTTON1\r\n')
+      - (s_bind.content | b64decode) is search('modifiedclick ALT SELFCAST\r\nbind F SPELL Fishing\r\n$')
+
+- name: Bindings for a character without its own file, seeded from the account file
+  wowconfig.client.wtf_file:
+    path: "{{ acc }}/Realm/Altname/bindings-cache.wtf"
+    format: bindings
+    seed_path: "{{ acc }}/bindings-cache.wtf"
+    bindings: { V: MULTIACTIONBAR3BUTTON1 }
+  register: r_seed
+
+- ansible.builtin.slurp:
+    src: "{{ acc }}/Realm/Altname/bindings-cache.wtf"
+  register: s_seed
+
+- ansible.builtin.assert:
+    that:
+      - r_seed is changed and r_seed.created
+      - r_seed.seeded_from == acc ~ '/bindings-cache.wtf'
+      - (s_seed.content | b64decode) == lookup('ansible.builtin.file', 'account-bindings-cache.wtf', rstrip=false) ~ 'bind V MULTIACTIONBAR3BUTTON1\r\n'
+
+- name: Nothing managed, no file created
+  wowconfig.client.wtf_file:
+    path: "{{ acc }}/Realm/Altname/config-cache.wtf"
+    format: cvars
+    cvars: { gone: ~ }
+  register: r_none
+
+- ansible.builtin.stat:
+    path: "{{ acc }}/Realm/Altname/config-cache.wtf"
+  register: st_none
+
+- ansible.builtin.assert:
+    that: [r_none is not changed, not st_none.stat.exists]
+
+# --- diff redaction ------------------------------------------------------------
+- name: Config.wtf with an account name
+  ansible.builtin.copy:
+    content: "SET accountName \"someone@example.com\"\r\nSET gxApi \"D3D12\"\r\n"
+    dest: "{{ tmp.path }}/WTF/Config.wtf"
+    mode: "0644"
+
+- name: Diff hides account CVars
+  wowconfig.client.wtf_file:
+    path: "{{ tmp.path }}/WTF/Config.wtf"
+    format: cvars
+    cvars: { synchronizeBindings: 0 }
+  check_mode: true
+  diff: true
+  register: r_diff
+
+- ansible.builtin.assert:
+    that:
+      - r_diff is changed
+      - "'someone' not in r_diff.diff.before ~ r_diff.diff.after"
+      - "'SET accountName \"<redacted>\"' in r_diff.diff.after"
+      - "'SET synchronizeBindings \"0\"' in r_diff.diff.after"
+
+# --- errors --------------------------------------------------------------------
+- name: Unknown character folder fails
+  wowconfig.client.wtf_file:
+    path: "{{ acc }}/Realm/Nobody/bindings-cache.wtf"
+    format: bindings
+    bindings: { F: JUMP }
+  register: r_missing
+  ignore_errors: true
+
+- name: Unstorable value fails
+  wowconfig.client.wtf_file:
+    path: "{{ char }}/config-cache.wtf"
+    format: cvars
+    cvars: { a: 'say "hi"' }
+  register: r_quote
+  ignore_errors: true
+
+- name: Wrong option for the format fails
+  wowconfig.client.wtf_file:
+    path: "{{ char }}/config-cache.wtf"
+    format: cvars
+    bindings: { F: JUMP }
+  register: r_wrong
+  ignore_errors: true
+
+- ansible.builtin.assert:
+    that:
+      - r_missing is failed and r_missing.msg is search('logged in once')
+      - r_quote is failed and r_quote.msg is search('double quote')
+      - r_wrong is failed
+
+- name: No backup files anywhere
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    patterns: ["*.bak", "*backup*"]
+    file_type: any
+  register: f_bak
+
+- ansible.builtin.assert:
+    that: f_bak.matched == 0
+
+- name: Clean up
+  ansible.builtin.file:
+    path: "{{ tmp.path }}"
+    state: absent

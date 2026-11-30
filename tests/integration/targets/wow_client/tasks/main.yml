@@ -1,0 +1,154 @@
+---
+- name: Scratch game folder
+  ansible.builtin.tempfile:
+    state: directory
+  register: tmp
+
+- name: Set facts
+  ansible.builtin.set_fact:
+    install: "{{ tmp.path }}/World of Warcraft"
+    acc: "{{ tmp.path }}/World of Warcraft/_classic_/WTF/Account/12345678#1"
+
+- name: Lay out the game folder
+  ansible.builtin.file:
+    path: "{{ acc }}/42/{{ item }}"
+    state: directory
+  loop: [Main-Char, Alt-Char]
+
+- name: Copy fixture files
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ acc }}/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: account-bindings-cache.wtf, dest: bindings-cache.wtf }
+    - { src: account-config-cache.wtf, dest: config-cache.wtf }
+    - { src: character-bindings-cache.wtf, dest: 42/Main-Char/bindings-cache.wtf }
+    - { src: character-config-cache.wtf, dest: 42/Main-Char/config-cache.wtf }
+
+- name: Config.wtf
+  ansible.builtin.copy:
+    content: "SET accountName \"someone@example.com\"\r\nSET gxApi \"D3D12\"\r\n"
+    dest: "{{ install }}/_classic_/WTF/Config.wtf"
+    mode: "0644"
+
+- name: Role variables
+  ansible.builtin.set_fact:
+    role_vars: &vars
+      wow_client_install_dir: "{{ install }}"
+      wow_client_flavor: _classic_
+      wow_client_account: "12345678#1"
+      wow_client_server_sync: false
+      wow_client_account_options:
+        autoLootDefault: 0
+      wow_client_characters:
+        - realm: "42"
+          name: Main-Char
+          options: { showQuestLevel: 0 }
+          bindings: { CTRL-1: MULTIACTIONBAR3BUTTON1 }
+        - realm: "42"
+          name: Alt-Char
+          bindings: { V: MULTIACTIONBAR3BUTTON1 }
+          modified_clicks: { SELFCAST: ALT }
+
+- name: Check mode run
+  ansible.builtin.include_role:
+    name: wowconfig.client.wow_client
+  vars: *vars
+  args:
+    apply:
+      check_mode: true
+
+- name: Checksums before
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    get_checksum: true
+  register: f_before
+
+- name: Checksums after the check mode run
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    get_checksum: true
+  register: f_check
+
+- name: Alt has no own bindings yet
+  ansible.builtin.stat:
+    path: "{{ acc }}/42/Alt-Char/bindings-cache.wtf"
+  register: st_alt
+
+- ansible.builtin.assert:
+    that:
+      - f_check.files | map(attribute='checksum') | sort == f_before.files | map(attribute='checksum') | sort
+      - not st_alt.stat.exists
+
+- name: Apply
+  ansible.builtin.include_role:
+    name: wowconfig.client.wow_client
+  vars: *vars
+
+- name: Read results
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - "{{ install }}/_classic_/WTF/Config.wtf"
+    - "{{ acc }}/config-cache.wtf"
+    - "{{ acc }}/42/Main-Char/bindings-cache.wtf"
+    - "{{ acc }}/42/Alt-Char/bindings-cache.wtf"
+  register: s
+
+- name: All files after the first run
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    get_checksum: true
+  register: f_run1
+
+- ansible.builtin.assert:
+    that:
+      - (s.results[0].content | b64decode) is search('SET synchronizeSettings "0"\r\nSET synchronizeConfig "0"\r\nSET synchronizeBindings "0"\r\nSET synchronizeMacros "0"\r\n$')
+      - (s.results[0].content | b64decode) is search('accountName "someone@example.com"')
+      - (s.results[1].content | b64decode) is search('SET autoLootDefault "0"')
+      - (s.results[2].content | b64decode) is search('bind CTRL-1 MULTIACTIONBAR3BUTTON1\r\n')
+      - (s.results[3].content | b64decode) == lookup('ansible.builtin.file', 'account-bindings-cache.wtf', rstrip=false) | replace('modifiedclick NONE SELFCAST', 'modifiedclick ALT SELFCAST') ~ 'bind V MULTIACTIONBAR3BUTTON1\r\n'
+      # No backups: nothing besides the WTF files themselves was written.
+      - f_run1.files | map(attribute='path') | map('replace', tmp.path, '') | select('search', '(?i)backup|\.bak$') | list == []
+      - f_run1.files | map(attribute='path') | reject('search', '/_classic_/WTF/') | list == []
+
+- name: Second run changes nothing
+  block:
+    - name: Apply again
+      ansible.builtin.include_role:
+        name: wowconfig.client.wow_client
+      vars: *vars
+    - name: Collect results
+      ansible.builtin.find:
+        paths: "{{ tmp.path }}"
+        recurse: true
+        get_checksum: true
+      register: f_run2
+    - ansible.builtin.assert:
+        that:
+          - f_run2.files | map(attribute='path') | sort == f_run1.files | map(attribute='path') | sort
+          - f_run2.files | map(attribute='checksum') | sort == f_run1.files | map(attribute='checksum') | sort
+          - f_run2.files | map(attribute='mtime') | sort == f_run1.files | map(attribute='mtime') | sort
+
+- name: Fails when the game is running
+  block:
+    - name: Apply with a process that is surely running
+      ansible.builtin.include_role:
+        name: wowconfig.client.wow_client
+      vars:
+        <<: *vars
+        wow_client_process_names: [launchd, systemd, init]
+    - ansible.builtin.fail:
+        msg: should not get here
+  rescue:
+    - ansible.builtin.assert:
+        that: ansible_failed_result.msg is search('World of Warcraft is running')
+
+- name: Clean up
+  ansible.builtin.file:
+    path: "{{ tmp.path }}"
+    state: absent

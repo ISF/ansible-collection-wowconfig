@@ -1,0 +1,5 @@
+---
+# PowerShell (or cmd) shell = Windows target. No facts needed.
+__wow_client_windows: "{{ (ansible_shell_type | default('sh')) in ['powershell', 'cmd'] }}"
+__wow_client_wtf: "{{ wow_client_install_dir }}/{{ wow_client_flavor }}/WTF"
+__wow_client_account_dir: "{{ __wow_client_wtf }}/Account/{{ wow_client_account }}"

@@ -1,0 +1,12 @@
+tests/integration/targets/wow_client/files/account-bindings-cache.wtf line-endings
+tests/integration/targets/wow_client/files/account-config-cache.wtf line-endings
+tests/integration/targets/wow_client/files/character-bindings-cache.wtf line-endings
+tests/integration/targets/wow_client/files/character-config-cache.wtf line-endings
+tests/integration/targets/wtf_file/files/account-bindings-cache.wtf line-endings
+tests/integration/targets/wtf_file/files/account-config-cache.wtf line-endings
+tests/integration/targets/wtf_file/files/character-bindings-cache.wtf line-endings
+tests/integration/targets/wtf_file/files/character-config-cache.wtf line-endings
+tests/unit/fixtures/account-bindings-cache.wtf line-endings
+tests/unit/fixtures/account-config-cache.wtf line-endings
+tests/unit/fixtures/character-bindings-cache.wtf line-endings
+tests/unit/fixtures/character-config-cache.wtf line-endings

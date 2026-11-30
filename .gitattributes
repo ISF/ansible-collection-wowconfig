@@ -1,0 +1,2 @@
+# WTF fixtures: keep CRLF and raw bytes exactly as the game writes them.
+*.wtf -text

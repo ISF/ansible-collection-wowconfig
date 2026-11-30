@@ -1,0 +1,39 @@
+---
+# Print a character's current settings and key bindings as role variables,
+# to start managing what you already have in game. Read-only.
+#
+#   ansible-playbook -i examples/inventory examples/export.yml \
+#     -e realm=Realm -e character=Charname
+#
+# Uses wow_client_install_dir / wow_client_flavor / wow_client_account from
+# the inventory. Readable output: ANSIBLE_CALLBACK_RESULT_FORMAT=yaml
+- name: Export World of Warcraft character config
+  hosts: gaming-pc
+  gather_facts: false
+  vars:
+    dir: >-
+      {{ wow_client_install_dir }}/{{ wow_client_flavor | default('_retail_') }}/WTF/Account/{{ wow_client_account }}/{{ realm }}/{{ character }}
+  tasks:
+    - name: Read the character's files
+      ansible.builtin.slurp:
+        src: "{{ dir }}/{{ item }}"
+      loop: [config-cache.wtf, bindings-cache.wtf]
+      register: files
+      failed_when: false
+
+    - name: Show them as wow_client_characters entry
+      ansible.builtin.debug:
+        msg: "{{ [entry] | to_nice_yaml(indent=2) }}"
+      vars:
+        options: >-
+          {{ (files.results[0].content | wowconfig.client.wtf_cvars(b64=true))
+             if files.results[0].content is defined else {} }}
+        bindings: >-
+          {{ (files.results[1].content | wowconfig.client.wtf_bindings(b64=true))
+             if files.results[1].content is defined else {'bindings': {}, 'modified_clicks': {}} }}
+        entry:
+          realm: "{{ realm }}"
+          name: "{{ character }}"
+          options: "{{ options }}"
+          bindings: "{{ bindings.bindings }}"
+          modified_clicks: "{{ bindings.modified_clicks }}"

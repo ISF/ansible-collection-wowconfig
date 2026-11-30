@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+  # Matches tests/sanity/ignore-2.22.txt.
+  ANSIBLE_CORE: "ansible-core>=2.22,<2.23"
+
+jobs:
+  test:
+    name: Unit, integration, sanity
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest "$ANSIBLE_CORE"
+          ansible-galaxy collection install ansible.windows
+          ansible --version
+
+      - name: Unit tests
+        run: python -m pytest -q tests/unit
+
+      - name: Integration tests (localhost)
+        run: tests/integration/run-local.sh
+
+      - name: ansible-test sanity
+        run: tests/sanity/run.sh --venv --python "$PYTHON_VERSION"

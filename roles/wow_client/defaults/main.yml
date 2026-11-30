@@ -1,0 +1,56 @@
+---
+# World of Warcraft client config as code. See README.md / meta/argument_specs.yml.
+
+# Game folder (the one holding _retail_, _classic_, ...). Default: the
+# installer's default for the target platform. Forward slashes work on Windows.
+wow_client_install_dir: "{{ 'C:/Program Files (x86)/World of Warcraft' if __wow_client_windows else '/Applications/World of Warcraft' }}"
+# Game flavor folder: _retail_, _classic_, _classic_era_, _ptr_, _forever_, ...
+wow_client_flavor: _retail_
+# Folder under WTF/Account/ (Battle.net: "<number>#<n>", e.g. "12345678#1").
+# Required when any account or character setting is managed.
+wow_client_account: ""
+
+# Characters. realm/name are the folder names under WTF/Account/<account>/
+# (the game creates them on the character's first login). Each may set:
+#   options: {cvar: value}            -> <char>/config-cache.wtf
+#   options_mode: merge | replace     (default merge)
+#   bindings: {KEY: ACTION}           -> <char>/bindings-cache.wtf
+#   modified_clicks: {ACTION: MODIFIER}
+#   bindings_mode: merge | replace    (default merge)
+#   bindings_seed: account | none     start a character's first own bindings
+#                                     file from the account bindings (default)
+wow_client_characters: []
+
+# Account-wide settings and bindings (WTF/Account/<account>/).
+wow_client_account_options: {}
+wow_client_account_options_mode: merge
+wow_client_account_bindings: {}
+wow_client_account_modified_clicks: {}
+wow_client_account_bindings_mode: merge
+
+# Client-wide CVars (WTF/Config.wtf, merged).
+wow_client_config: {}
+# Blizzard server-side copy of settings, key bindings and macros (the
+# synchronize* CVars in Config.wtf; see README "Server sync").
+#   null (default) = leave Config.wtf's sync CVars alone
+#   false          = set them to "0": the local files managed here stay the
+#                    source of truth and the server copy is not applied
+#   true           = set them to "1": the game's default behaviour
+wow_client_server_sync: null
+wow_client_server_sync_cvars:
+  - synchronizeSettings   # master switch: store/restore client settings server side
+  - synchronizeConfig     # account and character CVars (config-cache.wtf)
+  - synchronizeBindings   # key bindings (bindings-cache.wtf)
+  - synchronizeMacros     # macros (macros-cache.txt)
+
+# Safety.
+wow_client_fail_if_running: true
+# Process names (without .exe) that mean the game is running.
+wow_client_process_names:
+  - Wow
+  - WowT
+  - WowB
+  - WowClassic
+  - WowClassicT
+  - WowClassicB
+  - World of Warcraft

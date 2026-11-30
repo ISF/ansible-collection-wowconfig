@@ -1,0 +1,8 @@
+---
+# ansible-playbook -i examples/inventory examples/playbook.yml --check --diff
+# then without --check. The game must be closed.
+- name: World of Warcraft client config
+  hosts: gaming-pc
+  gather_facts: false
+  roles:
+    - role: wowconfig.client.wow_client
