@@ -135,6 +135,56 @@
 - ansible.builtin.assert:
     that: [r_none is not changed, not st_none.stat.exists]
 
+# --- create: false -------------------------------------------------------------
+- name: create=false on a missing file skips and creates nothing
+  wowconfig.client.wtf_file:
+    path: "{{ acc }}/Realm/Altname/config-cache.wtf"
+    format: cvars
+    cvars: { showQuestLevel: 1 }
+    create: false
+  register: r_nocreate
+
+- name: create=false with a missing parent skips too
+  wowconfig.client.wtf_file:
+    path: "{{ acc }}/Realm/Nobody/bindings-cache.wtf"
+    format: bindings
+    bindings: { F: JUMP }
+    create: false
+  register: r_nocreate_parent
+
+- ansible.builtin.stat:
+    path: "{{ acc }}/Realm/Altname/config-cache.wtf"
+  register: st_nocreate
+
+- ansible.builtin.stat:
+    path: "{{ acc }}/Realm/Nobody"
+  register: st_nobody
+
+- ansible.builtin.assert:
+    that:
+      - r_nocreate is skipped and r_nocreate is not changed
+      - r_nocreate.msg is search('does not exist and create=false')
+      - r_nocreate_parent is skipped
+      - not st_nocreate.stat.exists
+      - not st_nobody.stat.exists
+
+- name: create=false updates an existing file
+  wowconfig.client.wtf_file:
+    path: "{{ char }}/bindings-cache.wtf"
+    format: bindings
+    bindings: { G: JUMP }
+    create: false
+  register: r_update
+
+- ansible.builtin.slurp:
+    src: "{{ char }}/bindings-cache.wtf"
+  register: s_update
+
+- ansible.builtin.assert:
+    that:
+      - r_update is changed and r_update is not skipped
+      - (s_update.content | b64decode) is search('\r\nbind G JUMP\r\n')
+
 # --- diff redaction ------------------------------------------------------------
 - name: Config.wtf with an account name
   ansible.builtin.copy:

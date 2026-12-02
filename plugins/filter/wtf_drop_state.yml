@@ -1,0 +1,38 @@
+DOCUMENTATION:
+  name: wtf_drop_state
+  version_added: 0.2.0
+  short_description: Drop World of Warcraft CVars that hold UI state, not settings
+  description:
+    - Removes the CVars the client uses to remember UI state rather than
+      settings you chose (tracked quests, collapsed headers, saved camera
+      position, tutorial flags, journal filters, last-used choices, caches)
+      and the login/account/realm CVars of C(Config.wtf).
+    - Names are matched case-insensitively against the whole name
+      (Python C(re.fullmatch)).
+    - The default list is C(STATE_CVAR_PATTERNS) in
+      C(plugins/plugin_utils/wtf.py), with a comment per group.
+  author: Ivan Sichmann Freitas (@ISF)
+  positional: patterns, extra
+  options:
+    _input:
+      description: 'C({name: value}) mapping, e.g. the output of P(wowconfig.client.wtf_cvars#filter).'
+      type: dict
+      required: true
+    patterns:
+      description: Regexes replacing the default list. Omit (or V(null)) for the default list.
+      type: list
+      elements: str
+    extra:
+      description: More regexes, matched in addition to O(patterns) or the default list.
+      type: list
+      elements: str
+EXAMPLES: |
+  - ansible.builtin.debug:
+      msg: "{{ file.content | wowconfig.client.wtf_cvars(b64=true) | wowconfig.client.wtf_drop_state }}"
+  # Also drop the chat settings:
+  - ansible.builtin.debug:
+      msg: "{{ cvars | wowconfig.client.wtf_drop_state(extra=['chat.*']) }}"
+RETURN:
+  _value:
+    description: The input mapping without the matching CVars.
+    type: dict

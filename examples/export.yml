@@ -1,6 +1,7 @@
 ---
 # Print a character's current settings and key bindings as role variables,
-# to start managing what you already have in game. Read-only.
+# to start managing what you already have in game. Read-only. For every
+# character at once (with shared defaults), see export_all.yml.
 #
 #   ansible-playbook -i examples/inventory examples/export.yml \
 #     -e realm=Realm -e character=Charname
@@ -25,8 +26,10 @@
       ansible.builtin.debug:
         msg: "{{ [entry] | to_nice_yaml(indent=2) }}"
       vars:
+        # UI state (tracked quests, collapsed headers, camera position, ...)
+        # is left out; see the wtf_drop_state filter.
         options: >-
-          {{ (files.results[0].content | wowconfig.client.wtf_cvars(b64=true))
+          {{ (files.results[0].content | wowconfig.client.wtf_cvars(b64=true) | wowconfig.client.wtf_drop_state)
              if files.results[0].content is defined else {} }}
         bindings: >-
           {{ (files.results[1].content | wowconfig.client.wtf_bindings(b64=true))

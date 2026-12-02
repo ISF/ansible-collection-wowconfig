@@ -33,8 +33,10 @@ options:
     description:
       - Path of the file on the target. Forward slashes are converted to
         backslashes on Windows targets.
-      - The parent directory must exist; for character files it is created by
-        the game the first time the character logs in.
+      - When the file does not exist, its parent directory must; for
+        character files it is created by the game the first time the
+        character logs in. With O(create=false) a missing file is skipped
+        instead.
     type: str
     required: true
   format:
@@ -85,6 +87,17 @@ options:
         character's first own bindings file, so the character keeps the
         account bindings plus the managed ones.
     type: str
+  create:
+    description:
+      - Whether to create O(path) when it does not exist.
+      - With V(false), a missing file is left alone and the task is reported
+        as skipped (with the reason in C(msg)) instead of changed. Use it for
+        entries that should only update a file the game already wrote, e.g. a
+        character's C(bindings-cache.wtf), whose existence switches the
+        character to "Character Specific Key Bindings".
+    type: bool
+    default: true
+    version_added: 0.2.0
   diff_redact:
     description:
       - O(format=cvars) only. Regexes; CVars whose name matches have their value
@@ -125,6 +138,14 @@ EXAMPLES = r"""
     modified_clicks:
       SELFCAST: NONE
 
+- name: Update a character's own bindings file only if the game already wrote one
+  wowconfig.client.wtf_file:
+    path: 'C:/Program Files (x86)/World of Warcraft/_retail_/WTF/Account/12345678#1/Realm/Charname/bindings-cache.wtf'
+    format: bindings
+    create: false
+    bindings:
+      "`": INTERACTTARGET
+
 - name: Turn off server sync of settings, bindings and macros
   wowconfig.client.wtf_file:
     path: /Applications/World of Warcraft/_retail_/WTF/Config.wtf
@@ -137,6 +158,10 @@ EXAMPLES = r"""
 """
 
 RETURN = r"""
+msg:
+  description: Why nothing was done, when O(path) is missing and O(create=false).
+  returned: when skipped
+  type: str
 path:
   description: The file, as used on the target.
   returned: always

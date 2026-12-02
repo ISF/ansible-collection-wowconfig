@@ -1,0 +1,197 @@
+---
+# Print everything an install has (client-wide, account and every character)
+# as role variables, ready to paste into host_vars. Read-only on the target.
+#
+#   ANSIBLE_CALLBACK_RESULT_FORMAT=yaml \
+#     ansible-playbook -i examples/inventory examples/export_all.yml --limit gaming-pc
+#
+# Needs wow_client_install_dir, wow_client_account and (default _retail_)
+# wow_client_flavor, from the inventory or -e. Optional extra vars:
+#   export_file: path on the controller to also write the YAML to
+#   export_extra_state_patterns: more CVar name regexes to leave out
+#   export_redact: CVar name regexes whose values must never be printed
+#                  (default: any name containing "account"); they are left out
+#
+# What it does:
+#   - finds every character folder WTF/Account/<account>/<realm>/<name>
+#     (SavedVariables is not a realm);
+#   - reads Config.wtf, the account config-cache.wtf / bindings-cache.wtf and
+#     each character's config-cache.wtf / bindings-cache.wtf (missing files are
+#     fine);
+#   - leaves out CVars that hold UI state rather than settings
+#     (wowconfig.client.wtf_drop_state) and the redacted ones;
+#   - moves what every character shares into wow_client_character_defaults:
+#     options common to all characters that have a config-cache.wtf, bindings
+#     and modified clicks common to all characters that have their own
+#     bindings-cache.wtf. Each character keeps only the rest.
+# Applying the result with --check reports no changes: defaults never create
+# files, and characters without their own bindings file get no bindings key.
+- name: Export World of Warcraft client config
+  hosts: "{{ export_hosts | default('all') }}"
+  gather_facts: false
+  vars:
+    export_file: ""
+    export_extra_state_patterns: []
+    export_redact: ['.*account.*']
+    __win: "{{ (ansible_shell_type | default('sh')) in ['powershell', 'cmd'] }}"
+    __wtf: "{{ wow_client_install_dir }}/{{ wow_client_flavor | default('_retail_') }}/WTF"
+    __acc: "{{ __wtf }}/Account/{{ wow_client_account }}"
+    # Path normalized to single forward slashes, for matching find results.
+    __acc_norm: "{{ __acc | regex_replace('[\\\\/]+', '/') | regex_replace('/$', '') }}"
+    __drop: "{{ export_extra_state_patterns + export_redact }}"
+  tasks:
+    - name: Check the install and account are set
+      ansible.builtin.assert:
+        that:
+          - wow_client_install_dir | default('') | length > 0
+          - wow_client_account | default('') | length > 0
+        fail_msg: Set wow_client_install_dir and wow_client_account (inventory or -e).
+        quiet: true
+
+    - name: Find realm and character folders (Windows)
+      ansible.windows.win_find:
+        paths: "{{ __acc }}"
+        file_type: directory
+        recurse: true
+        depth: 2
+      register: __find_win
+      when: __win | bool
+
+    - name: Find realm and character folders (macOS/Linux)
+      ansible.builtin.find:
+        paths: "{{ __acc }}"
+        file_type: directory
+        recurse: true
+        depth: 2
+      register: __find_posix
+      when: not (__win | bool)
+
+    - name: List the characters
+      ansible.builtin.set_fact:
+        # "realm/name", sorted; folders two levels below the account folder.
+        __chars: >-
+          {{ (__find_win if (__win | bool) else __find_posix).files
+             | map(attribute='path') | map('regex_replace', '[\\\\/]+', '/')
+             | select('match', '^' ~ (__acc_norm | regex_escape) ~ '/[^/]+/[^/]+$', ignorecase=true)
+             | map('regex_replace', '^.*/([^/]+/[^/]+)$', '\1')
+             | reject('match', '(?i)SavedVariables/')
+             | sort | list }}
+
+    - name: Read the files (Windows)
+      ansible.windows.slurp:
+        src: "{{ item }}"
+      loop: "{{ __paths }}"
+      register: __slurp_win
+      failed_when: false
+      no_log: true  # raw file contents, including Config.wtf's account CVars
+      when: __win | bool
+      vars: &paths
+        __paths: >-
+          {{ [__wtf ~ '/Config.wtf', __acc ~ '/config-cache.wtf', __acc ~ '/bindings-cache.wtf']
+             + ([__acc ~ '/'] | product(__chars, ['/config-cache.wtf', '/bindings-cache.wtf']) | map('join', '') | list) }}
+
+    - name: Read the files (macOS/Linux)
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop: "{{ __paths }}"
+      register: __slurp_posix
+      failed_when: false
+      no_log: true
+      when: not (__win | bool)
+      vars: *paths
+
+    - name: Collect the file contents
+      ansible.builtin.set_fact:
+        # {path: base64 content} of the files that exist.
+        __content: >-
+          {{ (__slurp_win if (__win | bool) else __slurp_posix).results
+             | selectattr('content', 'defined')
+             | items2dict(key_name='item', value_name='content') }}
+      no_log: true
+
+    - name: Parse each character's files
+      ansible.builtin.set_fact:
+        __parsed: >-
+          {{ __parsed | default([]) + [{
+               'realm': item.split('/')[0],
+               'name': item.split('/')[1],
+               'has_options': __cc in __content,
+               'options': (__content[__cc] | wowconfig.client.wtf_cvars(b64=true)
+                           | wowconfig.client.wtf_drop_state(extra=__drop)) if __cc in __content else {},
+               'has_bindings': __bc in __content,
+               'bindings': (__content[__bc] | wowconfig.client.wtf_bindings(b64=true)) if __bc in __content
+                           else {'bindings': {}, 'modified_clicks': {}},
+             }] }}
+      loop: "{{ __chars }}"
+      vars:
+        __cc: "{{ __acc }}/{{ item }}/config-cache.wtf"
+        __bc: "{{ __acc }}/{{ item }}/bindings-cache.wtf"
+
+    - name: Find what all characters share
+      ansible.builtin.set_fact:
+        __common:
+          options: >-
+            {{ (__parsed | default([]) | selectattr('has_options') | map(attribute='options') | list
+                | wowconfig.client.wtf_common).common }}
+          bindings: >-
+            {{ (__parsed | default([]) | selectattr('has_bindings') | map(attribute='bindings.bindings') | list
+                | wowconfig.client.wtf_common).common }}
+          modified_clicks: >-
+            {{ (__parsed | default([]) | selectattr('has_bindings') | map(attribute='bindings.modified_clicks') | list
+                | wowconfig.client.wtf_common).common }}
+
+    - name: Keep what is left per character
+      ansible.builtin.set_fact:
+        __characters: >-
+          {{ __characters | default([]) + [{'realm': item.realm, 'name': item.name}
+               | combine({'options': __o} if __o else {})
+               | combine({'bindings': __b} if __b else {})
+               | combine({'modified_clicks': __m} if __m else {})] }}
+      loop: "{{ __parsed | default([]) }}"
+      loop_control:
+        label: "{{ item.realm }}/{{ item.name }}"
+      vars:
+        __o: "{{ item.options | dict2items | rejectattr('key', 'in', __common.options) | sort(attribute='key') | items2dict }}"
+        __b: "{{ item.bindings.bindings | dict2items | rejectattr('key', 'in', __common.bindings) | sort(attribute='key') | items2dict }}"
+        __m: >-
+          {{ item.bindings.modified_clicks | dict2items | rejectattr('key', 'in', __common.modified_clicks)
+             | sort(attribute='key') | items2dict }}
+
+    - name: Build the variables
+      ansible.builtin.set_fact:
+        __export:
+          wow_client_config: >-
+            {{ ((__content[__cfg] | wowconfig.client.wtf_cvars(b64=true)) if __cfg in __content else {})
+               | wowconfig.client.wtf_drop_state(extra=__drop) | dict2items | sort(attribute='key') | items2dict }}
+          wow_client_account_options: >-
+            {{ ((__content[__acc_cc] | wowconfig.client.wtf_cvars(b64=true)) if __acc_cc in __content else {})
+               | wowconfig.client.wtf_drop_state(extra=__drop) | dict2items | sort(attribute='key') | items2dict }}
+          wow_client_account_bindings: "{{ __acc_bindings.bindings | dict2items | sort(attribute='key') | items2dict }}"
+          wow_client_account_modified_clicks: "{{ __acc_bindings.modified_clicks | dict2items | sort(attribute='key') | items2dict }}"
+          wow_client_character_defaults: >-
+            {{ {}
+               | combine({'options': __common.options | dict2items | sort(attribute='key') | items2dict} if __common.options else {})
+               | combine({'bindings': __common.bindings | dict2items | sort(attribute='key') | items2dict} if __common.bindings else {})
+               | combine({'modified_clicks': __common.modified_clicks | dict2items | sort(attribute='key') | items2dict}
+                         if __common.modified_clicks else {}) }}
+          wow_client_characters: "{{ __characters | default([]) }}"
+      vars:
+        __cfg: "{{ __wtf }}/Config.wtf"
+        __acc_cc: "{{ __acc }}/config-cache.wtf"
+        __acc_bc: "{{ __acc }}/bindings-cache.wtf"
+        __acc_bindings: >-
+          {{ (__content[__acc_bc] | wowconfig.client.wtf_bindings(b64=true)) if __acc_bc in __content
+             else {'bindings': {}, 'modified_clicks': {}} }}
+
+    - name: Show the variables
+      ansible.builtin.debug:
+        msg: "{{ __export | to_nice_yaml(indent=2, sort_keys=false, width=1000) }}"
+
+    - name: Write the variables to {{ export_file }}
+      ansible.builtin.copy:
+        content: "{{ '---\n' ~ (__export | to_nice_yaml(indent=2, sort_keys=false, width=1000)) }}"
+        dest: "{{ export_file }}"
+        mode: "0600"
+      delegate_to: localhost
+      check_mode: false
+      when: export_file | length > 0

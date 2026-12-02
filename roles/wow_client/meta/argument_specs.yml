@@ -23,7 +23,9 @@ argument_specs:
         type: list
         elements: dict
         default: []
-        description: Characters to manage.
+        description:
+          - Characters to manage. Each one is combined with O(wow_client_character_defaults).
+          - A character whose folder does not exist is handled per O(wow_client_missing_characters).
         options:
           realm:
             type: str
@@ -35,7 +37,10 @@ argument_specs:
             description: Character folder name.
           options:
             type: dict
-            description: CVars for the character's C(config-cache.wtf). V(null) values remove the line.
+            description:
+              - CVars for the character's C(config-cache.wtf). V(null) values remove the line.
+              - Combined with O(wow_client_character_defaults.options); these win.
+              - When set (even to C({})), the file is created if missing.
           options_mode:
             type: str
             choices: [merge, replace]
@@ -43,10 +48,17 @@ argument_specs:
             description: See M(wowconfig.client.wtf_file) O(wowconfig.client.wtf_file#module:mode).
           bindings:
             type: dict
-            description: 'C(KEY: ACTION) for the character''s C(bindings-cache.wtf).'
+            description:
+              - 'C(KEY: ACTION) for the character''s C(bindings-cache.wtf).'
+              - Combined with O(wow_client_character_defaults.bindings); these win.
+              - When this or O(wow_client_characters[].modified_clicks) is set (even to
+                C({})), the character's own bindings file is created if missing, which
+                switches it to character-specific key bindings in game.
           modified_clicks:
             type: dict
-            description: 'C(ACTION: MODIFIER) modified clicks (e.g. C(SELFCAST)).'
+            description:
+              - 'C(ACTION: MODIFIER) modified clicks (e.g. C(SELFCAST)).'
+              - Combined with O(wow_client_character_defaults.modified_clicks); these win.
           bindings_mode:
             type: str
             choices: [merge, replace]
@@ -60,6 +72,39 @@ argument_specs:
               - When the character has no own bindings file yet, start from the
                 account bindings (V(account)) or from nothing (V(none)).
               - Creating the file makes the character use character-specific bindings.
+      wow_client_missing_characters:
+        type: str
+        choices: [skip, fail]
+        default: skip
+        description:
+          - What to do with a character of O(wow_client_characters) whose folder
+            C(WTF/Account/<account>/<realm>/<name>) does not exist (the game
+            creates it on the character's first login on this install).
+          - V(skip) prints one line per such character and leaves it alone;
+            nothing is created for it.
+          - V(fail) fails before anything is written.
+      wow_client_character_defaults:
+        type: dict
+        default: {}
+        description:
+          - Entries applied to every character of O(wow_client_characters),
+            combined with the character's own entries (the character wins,
+            key by key).
+          - Defaults never create a file. They only update a character's
+            C(config-cache.wtf) or C(bindings-cache.wtf) when it already exists
+            (or when the character's own entries create it). A character
+            without its own bindings file keeps using the account bindings; see
+            O(wow_client_account_bindings).
+        options:
+          options:
+            type: dict
+            description: CVars for every character's C(config-cache.wtf).
+          bindings:
+            type: dict
+            description: 'C(KEY: ACTION) for every character''s own C(bindings-cache.wtf).'
+          modified_clicks:
+            type: dict
+            description: 'C(ACTION: MODIFIER) for every character''s own C(bindings-cache.wtf).'
       wow_client_account_options:
         type: dict
         default: {}

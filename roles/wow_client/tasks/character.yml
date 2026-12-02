@@ -1,22 +1,29 @@
 ---
+# wow_client_character_defaults combined with the character's own entries
+# (the character wins). Entries that come only from the defaults never create
+# a file (create: false): they only update a file that already exists.
 - name: "Options (config-cache.wtf): {{ wow_client_character.realm ~ '/' ~ wow_client_character.name }}"
   wowconfig.client.wtf_file:
     path: "{{ __wow_client_char_dir }}/config-cache.wtf"
     format: cvars
     mode: "{{ wow_client_character.options_mode | default('merge') }}"
-    cvars: "{{ wow_client_character.options }}"
-  when: wow_client_character.options is defined and wow_client_character.options is not none
+    cvars: "{{ __wow_client_char_options }}"
+    create: "{{ __wow_client_char_own_options | bool }}"
+  when: __wow_client_char_options | length > 0
 
+# Creating a character's own bindings-cache.wtf switches it to "Character
+# Specific Key Bindings", so only the character's own bindings/modified_clicks
+# may create it; defaults alone only update an existing one.
 - name: "Key bindings (bindings-cache.wtf): {{ wow_client_character.realm ~ '/' ~ wow_client_character.name }}"
   wowconfig.client.wtf_file:
     path: "{{ __wow_client_char_dir }}/bindings-cache.wtf"
     format: bindings
     mode: "{{ wow_client_character.bindings_mode | default('merge') }}"
-    bindings: "{{ wow_client_character.bindings | default({}, true) }}"
-    modified_clicks: "{{ wow_client_character.modified_clicks | default({}, true) }}"
+    bindings: "{{ __wow_client_char_bindings }}"
+    modified_clicks: "{{ __wow_client_char_modified_clicks }}"
+    create: "{{ __wow_client_char_own_bindings | bool }}"
     seed_path: >-
       {{ (__wow_client_account_dir ~ '/bindings-cache.wtf')
-         if (wow_client_character.bindings_seed | default('account')) == 'account' else omit }}
-  when: >-
-    (wow_client_character.bindings | default(none)) is not none
-    or (wow_client_character.modified_clicks | default(none)) is not none
+         if (__wow_client_char_own_bindings | bool) and (wow_client_character.bindings_seed | default('account')) == 'account'
+         else omit }}
+  when: (__wow_client_char_own_bindings | bool) or __wow_client_char_bindings | length > 0 or __wow_client_char_modified_clicks | length > 0

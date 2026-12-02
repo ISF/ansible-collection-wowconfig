@@ -29,12 +29,12 @@ character's own bindings file when asked to). It does not install the game
 or add-ons, does not take backups, and does not copy anything off the
 machine. Backups, versioning and syncing between machines are left to you.
 
-## What it manages (v0.1)
+## What it manages (v0.2)
 
 | What | File | Variable |
 |---|---|---|
-| Character settings (CVars) | `WTF/Account/<account>/<realm>/<character>/config-cache.wtf` | `wow_client_characters[].options` |
-| Character key bindings | `…/<realm>/<character>/bindings-cache.wtf` | `wow_client_characters[].bindings`, `.modified_clicks` |
+| Character settings (CVars) | `WTF/Account/<account>/<realm>/<character>/config-cache.wtf` | `wow_client_characters[].options`, `wow_client_character_defaults.options` |
+| Character key bindings | `…/<realm>/<character>/bindings-cache.wtf` | `wow_client_characters[].bindings`, `.modified_clicks`, `wow_client_character_defaults.bindings`, `.modified_clicks` |
 | Account settings | `WTF/Account/<account>/config-cache.wtf` | `wow_client_account_options` |
 | Account key bindings | `WTF/Account/<account>/bindings-cache.wtf` | `wow_client_account_bindings`, `wow_client_account_modified_clicks` |
 | Client-wide CVars | `WTF/Config.wtf` | `wow_client_config` |
@@ -48,6 +48,12 @@ Content:
 - filters `wowconfig.client.wtf_cvars`, `wowconfig.client.wtf_bindings`:
   parse a file into data. `examples/export.yml` uses them to print a
   character's current settings and bindings as role variables.
+- filter `wowconfig.client.wtf_drop_state`: drop the CVars that hold UI
+  state rather than settings (see [Exporting](#exporting-what-you-have)).
+- filter `wowconfig.client.wtf_common`: split a list of mappings into the
+  entries they all share and the rest of each.
+- `examples/export_all.yml`: print the whole install (client-wide, account,
+  every character) as ready-to-paste role variables.
 
 ## Quick start
 
@@ -90,18 +96,28 @@ ansible-playbook playbook.yml --check --diff    # what would change
 ansible-playbook playbook.yml                   # with the game closed
 ```
 
-To start from what a character already has:
-
-```sh
-ANSIBLE_CALLBACK_RESULT_FORMAT=yaml ansible-playbook -i inventory examples/export.yml -e realm=Realm -e character=Charname
-```
-
-Copy the settings you care about into inventory. `config-cache.wtf` also holds
-client state such as tracked quests, collapsed headers and camera position,
-which you usually do not want to pin.
+To start from what you already have, see
+[Exporting what you have](#exporting-what-you-have).
 
 See `examples/` and `roles/wow_client/meta/argument_specs.yml` (or
 `ansible-doc -t role wowconfig.client.wow_client`) for all variables.
+
+## Variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `wow_client_install_dir` | installer default for the platform | Game folder (holding `_retail_` etc.). |
+| `wow_client_flavor` | `_retail_` | Flavor folder: `_retail_`, `_classic_`, `_classic_era_`, `_ptr_`, `_forever_`, … |
+| `wow_client_account` | `""` | Folder under `WTF/Account/`. Required for account and character settings. |
+| `wow_client_characters` | `[]` | Characters: `realm`, `name`, and optionally `options`, `options_mode`, `bindings`, `modified_clicks`, `bindings_mode`, `bindings_seed`. |
+| `wow_client_character_defaults` | `{}` | `options`, `bindings`, `modified_clicks` applied to every character; the character's own entries win. See [Character defaults](#character-defaults). |
+| `wow_client_missing_characters` | `skip` | `skip` or `fail`: what to do with a character whose folder does not exist. See [Missing characters](#missing-characters). |
+| `wow_client_account_options` / `_mode` | `{}` / `merge` | Account `config-cache.wtf`. |
+| `wow_client_account_bindings`, `wow_client_account_modified_clicks` / `wow_client_account_bindings_mode` | `{}`, `{}` / `merge` | Account `bindings-cache.wtf`. |
+| `wow_client_config` | `{}` | Client-wide CVars in `Config.wtf`. |
+| `wow_client_server_sync` | `null` | See [Server sync](#server-sync). |
+| `wow_client_server_sync_cvars` | the four `synchronize*` CVars | CVars set by `wow_client_server_sync`. |
+| `wow_client_fail_if_running` / `wow_client_process_names` | `true` / `Wow`, `WowClassic`, … | Fail when the game is running. |
 
 ## Semantics
 
@@ -134,6 +150,105 @@ character that has none yet, it starts from the account file
 (`bindings_seed: account`, the default), so the character keeps the account
 bindings plus the managed ones. With `bindings_seed: none` it starts empty,
 which means game defaults plus the managed bindings.
+
+### Character defaults
+
+`wow_client_character_defaults` holds `options`, `bindings` and
+`modified_clicks` (all optional) that apply to every character in
+`wow_client_characters`. For each character they are combined with its own
+entries, key by key, and the character's value wins (`null` in the character
+still removes the line).
+
+Defaults never create a file; they only update a file that exists:
+
+- **Options** go into the character's `config-cache.wtf` (with the
+  character's `options_mode`, `merge` by default). The game writes that file
+  for every character that has logged in, so in practice this always applies.
+  If the character sets `options` itself, the file is created when missing.
+- **Bindings and modified clicks** from the defaults alone (the character
+  sets neither `bindings` nor `modified_clicks`) only update a character's
+  **own** `bindings-cache.wtf` if it already has one. They never create it,
+  because creating it switches the character to "Character Specific Key
+  Bindings". If the character sets `bindings` or `modified_clicks` itself,
+  the file is created as before (seeded per `bindings_seed`), with the
+  defaults merged in.
+
+So a character without its own bindings file keeps using the **account**
+bindings (`wow_client_account_bindings`). To apply a binding everywhere, put
+it in both places, e.g. with a YAML anchor:
+
+```yaml
+wow_client_account_bindings: &common_bindings
+  "`": INTERACTTARGET
+  "'": TOGGLEAUTORUN
+
+wow_client_character_defaults:
+  options:
+    showQuestLevel: 1
+  bindings: *common_bindings     # characters with their own bindings file
+  # or merge more in:  bindings: "{{ wow_client_account_bindings | combine({'V': 'JUMP'}) }}"
+
+wow_client_characters:
+  - realm: Realm
+    name: Charname               # gets showQuestLevel and, if it has its own file, the bindings
+  - realm: Realm
+    name: Altname
+    options:
+      showQuestLevel: 0          # the character wins
+```
+
+### Missing characters
+
+The game creates a character's folder (`WTF/Account/<account>/<realm>/<name>`)
+on the character's first login on that install, so a character list shared
+between several PCs usually names characters some PCs have never seen.
+Before writing anything, the role checks each character's folder (one `stat`
+per character):
+
+- `wow_client_missing_characters: skip` (default): the character is left
+  alone and nothing is created for it. The run prints one line per such
+  character, in the task "Skip characters without a folder":
+  `Realm/Name: character folder not found (not created yet on this install), skipped`.
+- `wow_client_missing_characters: fail`: the run fails before anything is
+  written, listing the missing `realm/name`s. Useful to catch typos.
+
+## Exporting what you have
+
+`examples/export_all.yml` reads the whole install, read-only, and prints
+ready-to-paste variables: `wow_client_config` (from `Config.wtf`),
+`wow_client_account_options`, `wow_client_account_bindings`,
+`wow_client_account_modified_clicks`, `wow_client_character_defaults` and
+`wow_client_characters` (every character folder found, each with only what it
+does not share with the defaults).
+
+```sh
+ANSIBLE_CALLBACK_RESULT_FORMAT=yaml \
+  ansible-playbook -i inventory examples/export_all.yml --limit gaming-pc \
+  -e export_file=/tmp/wow-vars.yml      # optional: also write the YAML on the controller
+```
+
+It needs `wow_client_install_dir` and `wow_client_account` (and
+`wow_client_flavor`, default `_retail_`) from the inventory or `-e`. Optional:
+`export_extra_state_patterns` (more CVar regexes to leave out) and
+`export_redact` (CVar regexes whose values must never be printed; default any
+name containing `account`).
+
+- `wow_client_character_defaults.options` holds the options common to every
+  character that has a `config-cache.wtf`; `.bindings` and `.modified_clicks`
+  the ones common to every character with its **own** `bindings-cache.wtf`.
+  Characters without their own bindings file get no `bindings` key, so they
+  keep using the account bindings.
+- CVars that hold UI state rather than settings are left out (filter
+  `wowconfig.client.wtf_drop_state`): tracked quests, collapsed headers,
+  saved camera position, tutorial and "seen" flags, journal and collection
+  filters, last-used choices, caches, and the login/account/realm CVars of
+  `Config.wtf`. The list, with a comment per group, is `STATE_CVAR_PATTERNS`
+  in `plugins/plugin_utils/wtf.py`. Names are matched case-insensitively
+  against the whole name.
+- The result is faithful: applying it with `--check` reports no changes.
+
+Trim it to what you care about. `examples/export.yml` does the same for one
+character (`-e realm=Realm -e character=Charname`), without defaults.
 
 ### Server sync
 
@@ -187,9 +302,15 @@ Chat window sync (`synchronizeChatFrames`) is not in that list; set it with
 - **Check mode and diff.** `--check --diff` shows exactly which lines would
   change. Values of CVars whose names contain `account` (such as
   `accountName`) are shown as `<redacted>` in diffs; see `diff_redact`.
-- **Missing characters fail.** The game creates a character's folder on its
-  first login. A typo in `realm`/`name` fails with a message instead of
-  creating a stray folder.
+- **Missing characters are skipped, never created.** The game creates a
+  character's folder on its first login. A character whose folder does not
+  exist is skipped with one line of output (or, with
+  `wow_client_missing_characters: fail`, fails the run before anything is
+  written); no stray folder is ever created. See
+  [Missing characters](#missing-characters).
+- **Defaults never create files.** `wow_client_character_defaults` only
+  updates files that exist; in particular it never turns on character-specific
+  key bindings. See [Character defaults](#character-defaults).
 
 ## Design
 

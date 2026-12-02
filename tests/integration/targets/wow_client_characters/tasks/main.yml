@@ -1,0 +1,155 @@
+---
+# wow_client_missing_characters and wow_client_character_defaults.
+- name: Scratch game folder
+  ansible.builtin.tempfile:
+    state: directory
+  register: tmp
+
+- name: Set facts
+  ansible.builtin.set_fact:
+    install: "{{ tmp.path }}/World of Warcraft"
+    acc: "{{ tmp.path }}/World of Warcraft/_retail_/WTF/Account/ACC"
+
+- name: Lay out the characters (Gamma has no files yet)
+  ansible.builtin.file:
+    path: "{{ acc }}/Realm/{{ item }}"
+    state: directory
+  loop: [Alpha, Beta, Gamma]
+
+- name: Write the files
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ acc }}/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { dest: bindings-cache.wtf, content: "bind F INTERACTTARGET\r\n" }
+    - { dest: Realm/Alpha/config-cache.wtf, content: "SET showQuestLevel \"0\"\r\nSET autoLootDefault \"0\"\r\n" }
+    - { dest: Realm/Alpha/bindings-cache.wtf, content: "bind CTRL-1 A\r\n" }
+    - { dest: Realm/Beta/config-cache.wtf, content: "SET showQuestLevel \"0\"\r\n" }
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Role variables
+  ansible.builtin.set_fact:
+    role_vars: &vars
+      wow_client_install_dir: "{{ install }}"
+      wow_client_account: ACC
+      wow_client_character_defaults:
+        options: { showQuestLevel: 1, autoLootDefault: 1 }
+        bindings: { V: JUMP, CTRL-1: DEFAULTACTION }
+        modified_clicks: { SELFCAST: ALT }
+      wow_client_characters:
+        # Defaults only for bindings: updates Alpha's existing file.
+        - { realm: Realm, name: Alpha, options: { autoLootDefault: 0 } }
+        # Own bindings: Beta's file is created (seeded from the account file).
+        - { realm: Realm, name: Beta, bindings: { CTRL-1: BETAACTION } }
+        # Defaults only, no files: nothing is created.
+        - { realm: Realm, name: Gamma }
+        # Not on this install.
+        - { realm: Realm, name: Nobody, options: { showQuestLevel: 1 }, bindings: { F: JUMP } }
+        - { realm: Other, name: Ghost, options: { showQuestLevel: 1 } }
+
+- name: Checksums before
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    file_type: any
+    get_checksum: true
+  register: f_before
+
+# --- fail mode -------------------------------------------------------------------
+- name: Missing characters fail with wow_client_missing_characters=fail
+  block:
+    - name: Apply in fail mode
+      ansible.builtin.include_role:
+        name: wowconfig.client.wow_client
+      vars:
+        <<: *vars
+        wow_client_missing_characters: fail
+    - ansible.builtin.fail:
+        msg: should not get here
+  rescue:
+    - ansible.builtin.assert:
+        that:
+          - ansible_failed_result.msg is search('Character folder\(s\) not found')
+          - ansible_failed_result.msg is search('Realm/Nobody, Other/Ghost')
+          - ansible_failed_result.msg is search('Nothing was written')
+
+- name: Checksums after the failed run
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    file_type: any
+    get_checksum: true
+  register: f_fail
+
+- ansible.builtin.assert:
+    that:
+      - f_fail.files | map(attribute='path') | sort == f_before.files | map(attribute='path') | sort
+      - f_fail.files | map(attribute='checksum', default='') | sort == f_before.files | map(attribute='checksum', default='') | sort
+
+# --- skip mode (default) ------------------------------------------------------------
+- name: Apply (missing characters skipped)
+  ansible.builtin.include_role:
+    name: wowconfig.client.wow_client
+  vars: *vars
+
+- name: Read results
+  ansible.builtin.slurp:
+    src: "{{ acc }}/{{ item }}"
+  loop:
+    - Realm/Alpha/config-cache.wtf
+    - Realm/Alpha/bindings-cache.wtf
+    - Realm/Beta/config-cache.wtf
+    - Realm/Beta/bindings-cache.wtf
+  register: s
+
+- name: What exists now
+  ansible.builtin.stat:
+    path: "{{ acc }}/{{ item }}"
+  loop: [Realm/Gamma/config-cache.wtf, Realm/Gamma/bindings-cache.wtf, Realm/Nobody, Other]
+  register: st
+
+- ansible.builtin.assert:
+    that:
+      # Defaults merged, the character's own options win.
+      - (s.results[0].content | b64decode) == 'SET showQuestLevel "1"\r\nSET autoLootDefault "0"\r\n'
+      # Defaults-only bindings update the existing character file.
+      - (s.results[1].content | b64decode) == 'bind CTRL-1 DEFAULTACTION\r\nbind V JUMP\r\nmodifiedclick ALT SELFCAST\r\n'
+      - (s.results[2].content | b64decode) == 'SET showQuestLevel "1"\r\nSET autoLootDefault "1"\r\n'
+      # Own bindings: created from the account file, defaults merged, own wins.
+      - (s.results[3].content | b64decode) == 'bind F INTERACTTARGET\r\nbind V JUMP\r\nbind CTRL-1 BETAACTION\r\nmodifiedclick ALT SELFCAST\r\n'
+      # Defaults alone created nothing; missing characters were not created.
+      - st.results | map(attribute='stat.exists') | list == [false, false, false, false]
+
+- name: Files after the first run
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    file_type: any
+    get_checksum: true
+  register: f_run1
+
+- name: Second run changes nothing
+  ansible.builtin.include_role:
+    name: wowconfig.client.wow_client
+  vars: *vars
+
+- name: Files after the second run
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}"
+    recurse: true
+    file_type: any
+    get_checksum: true
+  register: f_run2
+
+- ansible.builtin.assert:
+    that:
+      - f_run2.files | map(attribute='path') | sort == f_run1.files | map(attribute='path') | sort
+      - f_run2.files | map(attribute='checksum', default='') | sort == f_run1.files | map(attribute='checksum', default='') | sort
+      - f_run2.files | map(attribute='mtime') | sort == f_run1.files | map(attribute='mtime') | sort
+
+- name: Clean up
+  ansible.builtin.file:
+    path: "{{ tmp.path }}"
+    state: absent

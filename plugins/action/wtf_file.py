@@ -34,6 +34,7 @@ ARGUMENT_SPEC = dict(
     bindings=dict(type="dict", default={}),
     modified_clicks=dict(type="dict", default={}),
     seed_path=dict(type="str"),
+    create=dict(type="bool", default=True),
     diff_redact=dict(type="list", elements="str", default=["(?i)account"]),
 )
 
@@ -126,15 +127,19 @@ class ActionModule(ActionBase):
         fmt = args["format"]
         parent = self._pathmod.dirname(path)
 
-        pst = self._stat(parent, task_vars)
-        if not pst.get("exists") or not pst.get("isdir"):
-            raise AnsibleActionFail(
-                "directory %s does not exist. For a character folder: the character "
-                "must have logged in once on this client; check realm/name "
-                "(folder names under WTF/Account/<account>/)." % parent)
-
         st = self._stat(path, task_vars)
         existed = bool(st.get("exists"))
+        if not existed and not args["create"]:
+            msg = "%s does not exist and create=false: nothing to update" % path
+            return dict(changed=False, skipped=True, skip_reason=msg, msg=msg, path=path,
+                        created=False, changes={"added": [], "updated": [], "removed": []})
+        if not existed:
+            pst = self._stat(parent, task_vars)
+            if not pst.get("exists") or not pst.get("isdir"):
+                raise AnsibleActionFail(
+                    "directory %s does not exist. For a character folder: the character "
+                    "must have logged in once on this client; check realm/name "
+                    "(folder names under WTF/Account/<account>/)." % parent)
         before = self._slurp(path, task_vars) if existed else b""
 
         base = before

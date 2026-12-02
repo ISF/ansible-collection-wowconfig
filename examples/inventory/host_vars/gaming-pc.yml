@@ -10,6 +10,19 @@ wow_client_account: '12345678#1'
 # being restored over the files managed here. See README "Server sync".
 wow_client_server_sync: false
 
+# Characters this PC has never logged in with are skipped (one line each);
+# set to fail to catch typos in realm/name instead.
+wow_client_missing_characters: skip
+
+# Applied to every character below; the character's own entries win.
+# Bindings here only update characters that already have their own
+# bindings-cache.wtf (they never turn on character-specific bindings).
+wow_client_character_defaults:
+  options:
+    showTargetOfTarget: 1
+  bindings:
+    "`": INTERACTTARGET
+
 wow_client_characters:
   - realm: Realm
     name: Charname

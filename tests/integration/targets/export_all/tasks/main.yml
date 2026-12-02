@@ -1,0 +1,189 @@
+---
+# examples/export_all.yml on a fake WTF tree: the exported variables must be
+# what we expect, must not print account names, and applying them must
+# change nothing. Runs ansible-playbook in a subprocess, because the export is
+# a playbook.
+- name: Scratch game folder
+  ansible.builtin.tempfile:
+    state: directory
+  register: tmp
+
+- name: Set facts
+  ansible.builtin.set_fact:
+    install: "{{ tmp.path }}/World of Warcraft"
+    wtf: "{{ tmp.path }}/World of Warcraft/_retail_/WTF"
+    acc: "{{ tmp.path }}/World of Warcraft/_retail_/WTF/Account/ACC"
+    # The same ansible-playbook as the one running this (run-local.sh uses PATH).
+    playbook_bin: ansible-playbook
+    export_playbook: "{{ role_path }}/../../../../examples/export_all.yml"
+
+- name: Lay out realms and characters (Delta has no files)
+  ansible.builtin.file:
+    path: "{{ acc }}/{{ item }}"
+    state: directory
+  loop: [SavedVariables, Realm One/Alpha, Realm One/Beta, Realm One/Gamma, Realm One/Delta/SavedVariables, 42/Epsilon-Suffix]
+
+- name: Write the files
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ wtf }}/{{ item.dest }}"
+    mode: "0644"
+  loop_control:
+    label: "{{ item.dest }}"
+  loop:
+    - dest: Config.wtf
+      content: "SET accountName \"someone@example.com\"\r\nSET accountList \"x|y\"\r\nSET realmName \"Some Realm\"\r\nSET portal \"EU\"\r\nSET gxApi \"D3D12\"\r\nSET lastCharacterIndex \"2\"\r\nSET synchronizeSettings \"0\"\r\n"
+    - dest: Account/ACC/config-cache.wtf
+      content: "SET interactOnLeftClick \"0\"\r\nSET closedInfoFramesAccountWide \"\x02E\"\r\nSET autoLootAccountWide \"1\"\r\n"
+    - dest: Account/ACC/bindings-cache.wtf
+      content: "bind F INTERACTTARGET\r\nmodifiedclick NONE SELFCAST\r\n"
+    - dest: Account/ACC/SavedVariables/Blizzard_Console.lua
+      content: "x = 1\r\n"
+    - dest: Account/ACC/Realm One/Alpha/config-cache.wtf
+      content: "SET showQuestLevel \"1\"\r\nSET trackedQuests \"v21\"\r\nSET autoLootDefault \"1\"\r\nSET cameraSavedPitch \"22.5\"\r\n"
+    - dest: Account/ACC/Realm One/Alpha/bindings-cache.wtf
+      content: "bind CTRL-1 MULTIACTIONBAR2BUTTON1\r\nbind V JUMP\r\nmodifiedclick ALT SELFCAST\r\n"
+    - dest: Account/ACC/Realm One/Beta/config-cache.wtf
+      content: "SET autoLootDefault \"0\"\r\nSET showQuestLevel \"1\"\r\nSET reputationsCollapsed \"v21###&\"\r\n"
+    - dest: Account/ACC/Realm One/Beta/bindings-cache.wtf
+      content: "bind CTRL-1 MULTIACTIONBAR2BUTTON1\r\nbind Q SPELL Mend Pet\r\n"
+    - dest: Account/ACC/Realm One/Gamma/config-cache.wtf
+      content: "SET showQuestLevel \"1\"\r\nSET enableMultiActionBars \"3\"\r\n"
+    - dest: Account/ACC/42/Epsilon-Suffix/config-cache.wtf
+      content: "SET showQuestLevel \"1\"\r\n"
+
+- name: Inventory variables
+  ansible.builtin.copy:
+    dest: "{{ tmp.path }}/inventory.yml"
+    mode: "0644"
+    content: "{{ {'wow_client_install_dir': install, 'wow_client_account': 'ACC'} | to_nice_yaml }}"
+
+- name: Playbook applying the role
+  ansible.builtin.copy:
+    dest: "{{ tmp.path }}/apply.yml"
+    mode: "0644"
+    content: |
+      - hosts: all
+        gather_facts: false
+        roles:
+          - wowconfig.client.wow_client
+
+- name: Checksums before
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}/World of Warcraft"
+    recurse: true
+    file_type: any
+    get_checksum: true
+  register: f_before
+
+- name: Export
+  ansible.builtin.command:
+    argv:
+      - "{{ playbook_bin }}"
+      - -i
+      - localhost,
+      - -c
+      - local
+      - -e
+      - "@{{ tmp.path }}/inventory.yml"
+      - -e
+      - export_file={{ tmp.path }}/exported.yml
+      - "{{ export_playbook }}"
+  register: r_export
+  changed_when: false
+
+- name: Read the export
+  ansible.builtin.slurp:
+    src: "{{ tmp.path }}/exported.yml"
+  register: s_export
+
+- name: Exported variables
+  ansible.builtin.set_fact:
+    exported: "{{ s_export.content | b64decode | from_yaml }}"
+
+- name: Check the export
+  ansible.builtin.assert:
+    that:
+      - >-
+        exported.wow_client_config == {'gxApi': 'D3D12', 'synchronizeSettings': '0'}
+      - >-
+        exported.wow_client_account_options == {'interactOnLeftClick': '0'}
+      - >-
+        exported.wow_client_account_bindings == {'F': 'INTERACTTARGET'}
+      - >-
+        exported.wow_client_account_modified_clicks == {'SELFCAST': 'NONE'}
+      - >-
+        exported.wow_client_character_defaults == {
+          'options': {'showQuestLevel': '1'},
+          'bindings': {'CTRL-1': 'MULTIACTIONBAR2BUTTON1'}}
+      - >-
+        exported.wow_client_characters == [
+          {'realm': '42', 'name': 'Epsilon-Suffix'},
+          {'realm': 'Realm One', 'name': 'Alpha', 'options': {'autoLootDefault': '1'},
+           'bindings': {'V': 'JUMP'}, 'modified_clicks': {'SELFCAST': 'ALT'}},
+          {'realm': 'Realm One', 'name': 'Beta', 'options': {'autoLootDefault': '0'},
+           'bindings': {'Q': 'SPELL Mend Pet'}},
+          {'realm': 'Realm One', 'name': 'Delta'},
+          {'realm': 'Realm One', 'name': 'Gamma', 'options': {'enableMultiActionBars': '3'}}]
+      # Account names never reach the output.
+      - "'someone@example.com' not in r_export.stdout"
+      - "'x|y' not in r_export.stdout"
+      - "'someone@example.com' not in (s_export.content | b64decode)"
+      - "'Some Realm' not in (s_export.content | b64decode)"
+    fail_msg: "{{ s_export.content | b64decode }}"
+
+- name: Apply the export in check mode
+  ansible.builtin.command:
+    argv:
+      - "{{ playbook_bin }}"
+      - -i
+      - localhost,
+      - -c
+      - local
+      - --check
+      - --diff
+      - -e
+      - "@{{ tmp.path }}/inventory.yml"
+      - -e
+      - "@{{ tmp.path }}/exported.yml"
+      - "{{ tmp.path }}/apply.yml"
+  register: r_check
+  changed_when: false
+
+- name: Apply the export
+  ansible.builtin.command:
+    argv:
+      - "{{ playbook_bin }}"
+      - -i
+      - localhost,
+      - -c
+      - local
+      - -e
+      - "@{{ tmp.path }}/inventory.yml"
+      - -e
+      - "@{{ tmp.path }}/exported.yml"
+      - "{{ tmp.path }}/apply.yml"
+  register: r_apply
+  changed_when: false
+
+- name: Checksums after
+  ansible.builtin.find:
+    paths: "{{ tmp.path }}/World of Warcraft"
+    recurse: true
+    file_type: any
+    get_checksum: true
+  register: f_after
+
+- name: Applying the export changed nothing
+  ansible.builtin.assert:
+    that:
+      - r_check.stdout is search('localhost\s+:\s+ok=\d+\s+changed=0\s+unreachable=0\s+failed=0')
+      - r_apply.stdout is search('localhost\s+:\s+ok=\d+\s+changed=0\s+unreachable=0\s+failed=0')
+      - f_after.files | map(attribute='path') | sort == f_before.files | map(attribute='path') | sort
+      - f_after.files | map(attribute='checksum', default='') | sort == f_before.files | map(attribute='checksum', default='') | sort
+    fail_msg: "{{ r_check.stdout }}"
+
+- name: Clean up
+  ansible.builtin.file:
+    path: "{{ tmp.path }}"
+    state: absent

@@ -1,0 +1,24 @@
+DOCUMENTATION:
+  name: wtf_common
+  version_added: 0.2.0
+  short_description: Split mappings into their common entries and the rest
+  description:
+    - Takes a list of mappings (e.g. the options of several characters) and
+      returns the entries every one of them has with the same value, plus each
+      mapping without those entries.
+    - An empty list gives an empty C(common). A single mapping is entirely common.
+  author: Ivan Sichmann Freitas (@ISF)
+  options:
+    _input:
+      description: List of mappings.
+      type: list
+      elements: dict
+      required: true
+EXAMPLES: |
+  - ansible.builtin.debug:
+      msg: "{{ [{'a': '1', 'b': '2'}, {'a': '1', 'b': '3'}] | wowconfig.client.wtf_common }}"
+    # {"common": {"a": "1"}, "rest": [{"b": "2"}, {"b": "3"}]}
+RETURN:
+  _value:
+    description: 'C(common): the shared entries; C(rest): each input mapping without them, in input order.'
+    type: dict

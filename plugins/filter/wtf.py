@@ -1,7 +1,8 @@
 # Copyright: (c) 2026, Ivan Sichmann Freitas
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
 """Filters that read WTF files into data, e.g. to export a character's
-current bindings as inventory YAML (see examples/export.yml)."""
+current bindings as inventory YAML (see examples/export.yml and
+examples/export_all.yml)."""
 
 import base64
 
@@ -28,6 +29,25 @@ def wtf_bindings(content, b64=False):
     return wtf.parse_bindings(_data(content, b64))
 
 
+def wtf_drop_state(cvars, patterns=None, extra=None):
+    try:
+        return wtf.drop_state(cvars, patterns, extra)
+    except wtf.WTFError as e:
+        raise AnsibleFilterError(str(e))
+
+
+def wtf_common(dicts):
+    try:
+        return wtf.common_entries(dicts)
+    except wtf.WTFError as e:
+        raise AnsibleFilterError(str(e))
+
+
 class FilterModule(object):
     def filters(self):
-        return {"wtf_cvars": wtf_cvars, "wtf_bindings": wtf_bindings}
+        return {
+            "wtf_cvars": wtf_cvars,
+            "wtf_bindings": wtf_bindings,
+            "wtf_drop_state": wtf_drop_state,
+            "wtf_common": wtf_common,
+        }

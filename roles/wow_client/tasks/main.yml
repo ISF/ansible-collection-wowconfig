@@ -15,6 +15,58 @@
   ansible.builtin.include_tasks: running.yml
   when: wow_client_fail_if_running
 
+# One stat per character, before anything is written, so that
+# wow_client_missing_characters=fail stops the run with nothing changed.
+- name: Find the character folders (Windows)
+  ansible.windows.win_stat:
+    path: "{{ __wow_client_account_dir }}/{{ item.realm }}/{{ item.name }}"
+    get_checksum: false
+  loop: "{{ wow_client_characters }}"
+  loop_control:
+    label: "{{ item.realm }}/{{ item.name }}"
+  register: __wow_client_char_stat_win
+  when: __wow_client_windows | bool
+
+- name: Find the character folders (macOS/Linux)
+  ansible.builtin.stat:
+    path: "{{ __wow_client_account_dir }}/{{ item.realm }}/{{ item.name }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ wow_client_characters }}"
+  loop_control:
+    label: "{{ item.realm }}/{{ item.name }}"
+  register: __wow_client_char_stat_posix
+  when: not (__wow_client_windows | bool)
+
+- name: Split present and missing characters
+  ansible.builtin.set_fact:
+    __wow_client_chars_present: "{{ __wow_client_present }}"
+    __wow_client_chars_missing: "{{ wow_client_characters | reject('in', __wow_client_present) | list }}"
+  vars:
+    __wow_client_present: >-
+      {{ (__wow_client_char_stat_win if (__wow_client_windows | bool) else __wow_client_char_stat_posix).results
+         | default([]) | selectattr('stat.exists') | selectattr('stat.isdir') | map(attribute='item') | list }}
+
+- name: Fail on characters without a folder
+  ansible.builtin.assert:
+    that: __wow_client_chars_missing | length == 0
+    fail_msg: >-
+      Character folder(s) not found under {{ __wow_client_account_dir }}:
+      {{ __wow_client_chars_missing | map(attribute='realm') | zip(__wow_client_chars_missing | map(attribute='name')) | map('join', '/') | join(', ') }}.
+      The game creates a character's folder on its first login on this install;
+      check realm/name. Nothing was written. Set wow_client_missing_characters=skip
+      to leave such characters alone.
+    quiet: true
+  when: wow_client_missing_characters == 'fail'
+
+- name: Skip characters without a folder
+  ansible.builtin.debug:
+    msg: "{{ item.realm }}/{{ item.name }}: character folder not found (not created yet on this install), skipped"
+  loop: "{{ __wow_client_chars_missing }}"
+  loop_control:
+    label: "{{ item.realm }}/{{ item.name }}"
+
 - name: Client-wide CVars (Config.wtf)
   wowconfig.client.wtf_file:
     path: "{{ __wow_client_wtf }}/Config.wtf"
@@ -44,10 +96,25 @@
 
 - name: Characters
   ansible.builtin.include_tasks: character.yml
-  loop: "{{ wow_client_characters }}"
+  loop: "{{ __wow_client_chars_present }}"
   loop_control:
     loop_var: wow_client_character
     label: "{{ wow_client_character.realm }}/{{ wow_client_character.name }}"
   vars:
     __wow_client_char_dir: >-
       {{ __wow_client_account_dir }}/{{ wow_client_character.realm }}/{{ wow_client_character.name }}
+    # The character's own entries, and those combined with the defaults
+    # (character wins). See character.yml.
+    __wow_client_char_own_options: "{{ wow_client_character.options is defined and wow_client_character.options is not none }}"
+    __wow_client_char_own_bindings: >-
+      {{ (wow_client_character.bindings | default(none)) is not none
+         or (wow_client_character.modified_clicks | default(none)) is not none }}
+    __wow_client_char_options: >-
+      {{ wow_client_character_defaults.options | default({}, true)
+         | combine(wow_client_character.options | default({}, true)) }}
+    __wow_client_char_bindings: >-
+      {{ wow_client_character_defaults.bindings | default({}, true)
+         | combine(wow_client_character.bindings | default({}, true)) }}
+    __wow_client_char_modified_clicks: >-
+      {{ wow_client_character_defaults.modified_clicks | default({}, true)
+         | combine(wow_client_character.modified_clicks | default({}, true)) }}

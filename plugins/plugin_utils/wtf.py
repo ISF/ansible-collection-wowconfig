@@ -387,3 +387,107 @@ def redact_cvars(data, patterns):
                 line = render_cvar(entry.spelling, b"<redacted>")
         out.append(line)
     return join_lines(out, newline)
+
+
+# --------------------------------------------------------------------------
+# Game state vs settings (for exports)
+# --------------------------------------------------------------------------
+
+# CVars the client uses to remember UI state rather than settings you chose.
+# Matched case-insensitively against the whole name (re.fullmatch). Exports
+# drop them: pinning them in inventory would fight the game every session.
+STATE_CVAR_PATTERNS = (
+    # Quest, achievement, recipe and world-quest tracking.
+    r"tracked.*",
+    r"hardTracked.*",
+    # Collapsed headers (reputation, currency, quest log, ...) and the
+    # number of headers the client last showed.
+    r".*collapsed.*",
+    r"num(Reputation|Currency).*",
+    # Saved camera position (the zoom/pitch at logout, not the camera settings).
+    r"cameraSaved.*",
+    # Help tips, tutorials and "seen" flags. showTutorials (the Tutorials
+    # checkbox in the options) is a setting and is kept.
+    r"closedInfoFrames.*",
+    r"(?!showTutorials$).*tutorial.*",
+    r"performed.*",
+    r"flaggedTutorials",
+    r"seen.*",
+    r"splashScreen.*",
+    r"playIntroMovie",
+    r"showScreenNarrationDialog",
+    r"showPhotosensitivityWarning",
+    r"hasSelectedExperiencePreset",
+    r"gameTip",
+    # Encounter journal, collections and transmog UI selections and filters.
+    r"EJ.*",
+    r"petJournal.*",
+    r"toyBox.*",
+    r"heirloom.*",
+    r"wardrobe.*",
+    r"mountJournal.*",
+    r"perksActivities.*",
+    # Minimap tracking menu and zoom level.
+    r"minimapTrackedInfo.*",
+    r"minimapShapeshiftTracking",
+    r"minimapZoom",
+    # Last-used choices: auction duration, identity defaults, the character
+    # selected at login, the last add-on version seen, transmog outfits, ...
+    r"playerIdentityDefaultChoices",
+    r"auctionHouseDurationDropdown",
+    r"last.*",
+    # Client caches.
+    r"CACHE-.*",
+    # Login, account and realm (Config.wtf). Personal: never export these.
+    r"account(Name|List)",
+    r"portal",
+    r"realmList",
+    r"realmName",
+    r"agentUID",
+    r"plunderstormRealm",
+    r"currentGameMode",
+    # Hardware detection and client bookkeeping.
+    r"engineSurvey.*",
+    r"videoOptionsVersion",
+    r"ClientSettings_.*",
+    r"hwDetect",
+)
+
+
+def _compile_patterns(patterns):
+    try:
+        return [re.compile(p, re.IGNORECASE) for p in patterns]
+    except (re.error, TypeError) as e:
+        raise WTFError("invalid CVar name pattern: %s" % e)
+
+
+def drop_state(cvars, patterns=None, extra=None):
+    """Return ``cvars`` without the entries whose name fully matches (case
+    insensitive) one of ``patterns`` (default: STATE_CVAR_PATTERNS) or
+    ``extra``."""
+    if not isinstance(cvars, dict):
+        raise WTFError("cvars must be a mapping, got %s" % type(cvars).__name__)
+    regexes = _compile_patterns(list(STATE_CVAR_PATTERNS if patterns is None else patterns)
+                                + list(extra or []))
+    return dict((name, value) for name, value in cvars.items()
+                if not any(r.fullmatch(str(name)) for r in regexes))
+
+
+def common_entries(dicts):
+    """Split mappings into what they all share and what is left of each.
+
+    Returns ``{"common": {...}, "rest": [...]}``: ``common`` holds the keys
+    present with the same value in every mapping (empty for no mappings),
+    ``rest`` each mapping without them, in the input order.
+    """
+    dicts = list(dicts or [])
+    for d in dicts:
+        if not isinstance(d, dict):
+            raise WTFError("expected a list of mappings, got a %s in it" % type(d).__name__)
+    common = {}
+    if dicts:
+        first = dicts[0]
+        common = dict((k, v) for k, v in first.items()
+                      if all(k in d and d[k] == v for d in dicts[1:]))
+    rest = [dict((k, v) for k, v in d.items() if k not in common) for d in dicts]
+    return {"common": common, "rest": rest}

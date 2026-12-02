@@ -21,6 +21,25 @@ wow_client_account: ""
 #                                     file from the account bindings (default)
 wow_client_characters: []
 
+# What to do with a character whose folder does not exist (the game creates
+# it on the character's first login on this install):
+#   skip (default) = print one line per such character and leave it alone;
+#                    nothing is created for it
+#   fail           = fail before anything is written
+wow_client_missing_characters: skip
+
+# Applied to every character in wow_client_characters; the character's own
+# entries win (key by key). All keys optional:
+#   options: {cvar: value}            merged into each character's config-cache.wtf
+#   bindings: {KEY: ACTION}           merged into each character's own
+#   modified_clicks: {ACTION: MODIFIER}   bindings-cache.wtf
+# Defaults never create a file: they only update files the game (or a
+# character's own entries) already wrote. In particular, defaults alone never
+# create a character's bindings-cache.wtf, because that file switches the
+# character to "Character Specific Key Bindings"; characters without one use
+# the account bindings (wow_client_account_bindings). See README.
+wow_client_character_defaults: {}
+
 # Account-wide settings and bindings (WTF/Account/<account>/).
 wow_client_account_options: {}
 wow_client_account_options_mode: merge
