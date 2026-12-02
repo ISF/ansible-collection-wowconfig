@@ -5,3 +5,6 @@ __pycache__/
 tests/output/
 /isf-wowconfig-*.tar.gz
 /dist/
+
+# Backlog stays local for public repos.
+TODO.md
