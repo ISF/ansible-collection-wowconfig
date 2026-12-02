@@ -3,7 +3,7 @@ DOCUMENTATION:
   version_added: 0.1.0
   short_description: Parse a World of Warcraft WTF file
   description:
-    - 'Parse C(bindings-cache.wtf) into C({bindings: {KEY: ACTION}, modified_clicks: {ACTION: MODIFIER}}), the shape the M(wowconfig.client.wtf_file) options and the role take.'
+    - 'Parse C(bindings-cache.wtf) into C({bindings: {KEY: ACTION}, modified_clicks: {ACTION: MODIFIER}}), the shape the M(isf.wowconfig.wtf_file) options and the role take.'
   author: Ivan Sichmann Freitas (@ISF)
   positional: b64
   options:
@@ -20,7 +20,7 @@ EXAMPLES: |
       src: /Applications/World of Warcraft/_retail_/WTF/Account/12345678#1/Realm/Charname/bindings-cache.wtf
     register: file
   - ansible.builtin.debug:
-      msg: "{{ file.content | wowconfig.client.wtf_bindings(b64=true) }}"
+      msg: "{{ file.content | isf.wowconfig.wtf_bindings(b64=true) }}"
 RETURN:
   _value:
     description: 'C(bindings) and C(modified_clicks) mappings.'

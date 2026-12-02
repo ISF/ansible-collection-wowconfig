@@ -16,6 +16,8 @@ env:
   PYTHON_VERSION: "3.13"
   # Matches tests/sanity/ignore-2.22.txt.
   ANSIBLE_CORE: "ansible-core>=2.22,<2.23"
+  ANTSIBULL_DOCS: "antsibull-docs==2.29.2"
+  ANTSIBULL_CHANGELOG: "antsibull-changelog==0.38.0"
 
 jobs:
   test:
@@ -44,3 +46,55 @@ jobs:
 
       - name: ansible-test sanity
         run: tests/sanity/run.sh --venv --python "$PYTHON_VERSION"
+
+  # meta/runtime.yml says requires_ansible >=2.16: run the tests on the
+  # oldest supported ansible-core too.
+  oldest:
+    name: Unit, integration (ansible-core 2.16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest "ansible-core>=2.16,<2.17"
+          ansible-galaxy collection install ansible.windows
+          ansible --version
+
+      - name: Unit tests
+        run: python -m pytest -q tests/unit
+
+      - name: Integration tests (localhost)
+        run: tests/integration/run-local.sh
+
+  docs:
+    name: Docs and changelog lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "$ANSIBLE_CORE" "$ANTSIBULL_DOCS" "$ANTSIBULL_CHANGELOG"
+          ansible-galaxy collection install ansible.windows
+
+      - name: antsibull-docs lint-collection-docs
+        run: tests/docs/lint.sh
+
+      - name: antsibull-changelog lint
+        run: antsibull-changelog lint
+
+      - name: Build the collection
+        run: ansible-galaxy collection build

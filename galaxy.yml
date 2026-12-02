@@ -1,7 +1,7 @@
 ---
-namespace: wowconfig
-name: client
-version: 0.2.0
+namespace: isf
+name: wowconfig
+version: 0.3.0
 readme: README.md
 authors:
   - Ivan Sichmann Freitas (@ISF)
@@ -12,13 +12,22 @@ tags: [wow, warcraft, games, windows, macos, dotfiles]
 dependencies:
   ansible.windows: ">=2.0.0"
 repository: https://github.com/ISF/ansible-collection-wowconfig
+documentation: https://github.com/ISF/ansible-collection-wowconfig/tree/main/docs/docsite/rst
+homepage: https://github.com/ISF/ansible-collection-wowconfig
 issues: https://github.com/ISF/ansible-collection-wowconfig/issues
 build_ignore:
   - .venv
   - .pytest_cache
+  - "**/__pycache__"
   - tests/output
   - "*.tar.gz"
   - TODO.md
   - Makefile
   - scripts
   - .github
+  - .gitignore
+  - .gitattributes
+  - changelogs/.plugin-cache.yaml
+  - changelogs/.gitignore
+  - docs/build
+  - dist

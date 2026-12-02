@@ -16,7 +16,7 @@ DOCUMENTATION:
       required: true
 EXAMPLES: |
   - ansible.builtin.debug:
-      msg: "{{ [{'a': '1', 'b': '2'}, {'a': '1', 'b': '3'}] | wowconfig.client.wtf_common }}"
+      msg: "{{ [{'a': '1', 'b': '2'}, {'a': '1', 'b': '3'}] | isf.wowconfig.wtf_common }}"
     # {"common": {"a": "1"}, "rest": [{"b": "2"}, {"b": "3"}]}
 RETURN:
   _value:

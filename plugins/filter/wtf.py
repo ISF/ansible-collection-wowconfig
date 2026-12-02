@@ -9,7 +9,7 @@ import base64
 from ansible.errors import AnsibleFilterError
 from ansible.module_utils.common.text.converters import to_bytes
 
-from ansible_collections.wowconfig.client.plugins.plugin_utils import wtf
+from ansible_collections.isf.wowconfig.plugins.plugin_utils import wtf
 
 
 def _data(content, b64):

@@ -3,7 +3,7 @@
 # (the character wins). Entries that come only from the defaults never create
 # a file (create: false): they only update a file that already exists.
 - name: "Options (config-cache.wtf): {{ wow_client_character.realm ~ '/' ~ wow_client_character.name }}"
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ __wow_client_char_dir }}/config-cache.wtf"
     format: cvars
     mode: "{{ wow_client_character.options_mode | default('merge') }}"
@@ -15,7 +15,7 @@
 # Specific Key Bindings", so only the character's own bindings/modified_clicks
 # may create it; defaults alone only update an existing one.
 - name: "Key bindings (bindings-cache.wtf): {{ wow_client_character.realm ~ '/' ~ wow_client_character.name }}"
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ __wow_client_char_dir }}/bindings-cache.wtf"
     format: bindings
     mode: "{{ wow_client_character.bindings_mode | default('merge') }}"

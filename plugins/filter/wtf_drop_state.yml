@@ -15,7 +15,7 @@ DOCUMENTATION:
   positional: patterns, extra
   options:
     _input:
-      description: 'C({name: value}) mapping, e.g. the output of P(wowconfig.client.wtf_cvars#filter).'
+      description: 'C({name: value}) mapping, e.g. the output of P(isf.wowconfig.wtf_cvars#filter).'
       type: dict
       required: true
     patterns:
@@ -28,10 +28,10 @@ DOCUMENTATION:
       elements: str
 EXAMPLES: |
   - ansible.builtin.debug:
-      msg: "{{ file.content | wowconfig.client.wtf_cvars(b64=true) | wowconfig.client.wtf_drop_state }}"
+      msg: "{{ file.content | isf.wowconfig.wtf_cvars(b64=true) | isf.wowconfig.wtf_drop_state }}"
   # Also drop the chat settings:
   - ansible.builtin.debug:
-      msg: "{{ cvars | wowconfig.client.wtf_drop_state(extra=['chat.*']) }}"
+      msg: "{{ cvars | isf.wowconfig.wtf_drop_state(extra=['chat.*']) }}"
 RETURN:
   _value:
     description: The input mapping without the matching CVars.

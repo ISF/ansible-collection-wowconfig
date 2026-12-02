@@ -7,7 +7,7 @@ import pytest
 
 from ansible.errors import AnsibleFilterError
 
-from ansible_collections.wowconfig.client.plugins.filter.wtf import FilterModule
+from ansible_collections.isf.wowconfig.plugins.filter.wtf import FilterModule
 
 F = FilterModule().filters()
 

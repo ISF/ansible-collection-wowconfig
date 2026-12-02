@@ -19,7 +19,7 @@
 #     each character's config-cache.wtf / bindings-cache.wtf (missing files are
 #     fine);
 #   - leaves out CVars that hold UI state rather than settings
-#     (wowconfig.client.wtf_drop_state) and the redacted ones;
+#     (isf.wowconfig.wtf_drop_state) and the redacted ones;
 #   - moves what every character shares into wow_client_character_defaults:
 #     options common to all characters that have a config-cache.wtf, bindings
 #     and modified clicks common to all characters that have their own
@@ -116,10 +116,10 @@
                'realm': item.split('/')[0],
                'name': item.split('/')[1],
                'has_options': __cc in __content,
-               'options': (__content[__cc] | wowconfig.client.wtf_cvars(b64=true)
-                           | wowconfig.client.wtf_drop_state(extra=__drop)) if __cc in __content else {},
+               'options': (__content[__cc] | isf.wowconfig.wtf_cvars(b64=true)
+                           | isf.wowconfig.wtf_drop_state(extra=__drop)) if __cc in __content else {},
                'has_bindings': __bc in __content,
-               'bindings': (__content[__bc] | wowconfig.client.wtf_bindings(b64=true)) if __bc in __content
+               'bindings': (__content[__bc] | isf.wowconfig.wtf_bindings(b64=true)) if __bc in __content
                            else {'bindings': {}, 'modified_clicks': {}},
              }] }}
       loop: "{{ __chars }}"
@@ -132,13 +132,13 @@
         __common:
           options: >-
             {{ (__parsed | default([]) | selectattr('has_options') | map(attribute='options') | list
-                | wowconfig.client.wtf_common).common }}
+                | isf.wowconfig.wtf_common).common }}
           bindings: >-
             {{ (__parsed | default([]) | selectattr('has_bindings') | map(attribute='bindings.bindings') | list
-                | wowconfig.client.wtf_common).common }}
+                | isf.wowconfig.wtf_common).common }}
           modified_clicks: >-
             {{ (__parsed | default([]) | selectattr('has_bindings') | map(attribute='bindings.modified_clicks') | list
-                | wowconfig.client.wtf_common).common }}
+                | isf.wowconfig.wtf_common).common }}
 
     - name: Keep what is left per character
       ansible.builtin.set_fact:
@@ -161,11 +161,11 @@
       ansible.builtin.set_fact:
         __export:
           wow_client_config: >-
-            {{ ((__content[__cfg] | wowconfig.client.wtf_cvars(b64=true)) if __cfg in __content else {})
-               | wowconfig.client.wtf_drop_state(extra=__drop) | dict2items | sort(attribute='key') | items2dict }}
+            {{ ((__content[__cfg] | isf.wowconfig.wtf_cvars(b64=true)) if __cfg in __content else {})
+               | isf.wowconfig.wtf_drop_state(extra=__drop) | dict2items | sort(attribute='key') | items2dict }}
           wow_client_account_options: >-
-            {{ ((__content[__acc_cc] | wowconfig.client.wtf_cvars(b64=true)) if __acc_cc in __content else {})
-               | wowconfig.client.wtf_drop_state(extra=__drop) | dict2items | sort(attribute='key') | items2dict }}
+            {{ ((__content[__acc_cc] | isf.wowconfig.wtf_cvars(b64=true)) if __acc_cc in __content else {})
+               | isf.wowconfig.wtf_drop_state(extra=__drop) | dict2items | sort(attribute='key') | items2dict }}
           wow_client_account_bindings: "{{ __acc_bindings.bindings | dict2items | sort(attribute='key') | items2dict }}"
           wow_client_account_modified_clicks: "{{ __acc_bindings.modified_clicks | dict2items | sort(attribute='key') | items2dict }}"
           wow_client_character_defaults: >-
@@ -180,7 +180,7 @@
         __acc_cc: "{{ __acc }}/config-cache.wtf"
         __acc_bc: "{{ __acc }}/bindings-cache.wtf"
         __acc_bindings: >-
-          {{ (__content[__acc_bc] | wowconfig.client.wtf_bindings(b64=true)) if __acc_bc in __content
+          {{ (__content[__acc_bc] | isf.wowconfig.wtf_bindings(b64=true)) if __acc_bc in __content
              else {'bindings': {}, 'modified_clicks': {}} }}
 
     - name: Show the variables

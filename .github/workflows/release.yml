@@ -1,0 +1,68 @@
+name: Release
+
+# Builds the collection tarball and attaches it to a GitHub release, with the
+# release notes taken from the changelog. Runs on a pushed version tag
+# (v0.3.0) or by hand for an existing tag. Distribution is GitHub only: there
+# is no Ansible Galaxy publish step.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, e.g. v0.3.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_VERSION: "3.13"
+  ANSIBLE_CORE: "ansible-core>=2.22,<2.23"
+  ANTSIBULL_CHANGELOG: "antsibull-changelog==0.38.0"
+
+jobs:
+  release:
+    name: Build and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "$ANSIBLE_CORE" "$ANTSIBULL_CHANGELOG"
+
+      - name: Check the tag matches galaxy.yml
+        run: |
+          version=$(python -c 'import yaml; print(yaml.safe_load(open("galaxy.yml"))["version"])')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::tag $TAG does not match galaxy.yml version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Release notes from the changelog
+        run: |
+          antsibull-changelog lint
+          antsibull-changelog generate "$VERSION" --output "$RUNNER_TEMP/notes.md" --only-latest --output-format md
+
+      - name: Build the collection
+        run: ansible-galaxy collection build --output-path dist
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "dist/isf-wowconfig-$VERSION.tar.gz" \
+            --title "isf.wowconfig $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

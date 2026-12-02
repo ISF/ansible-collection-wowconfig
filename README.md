@@ -1,4 +1,4 @@
-# wowconfig.client: World of Warcraft client config as code
+# isf.wowconfig: World of Warcraft client config as code
 
 An Ansible collection that manages World of Warcraft **client** settings
 and key bindings from inventory variables: per character, per account,
@@ -11,7 +11,7 @@ installs work too, because the same code handles all of them.
 > character's key bindings or settings. **This collection does not back up
 > anything: back up your `WTF` folder yourself** before the first real run (and
 > whenever you want a restore point), and try it with `--check --diff` first.
-> See [Safety](#safety).
+> See [Safety](docs/docsite/rst/safety.rst).
 
 > **Terms of service.** This collection only writes the client's own plain-text
 > config files, while the game is closed. It does not read or modify game
@@ -22,6 +22,25 @@ installs work too, because the same code handles all of them.
 > of use. This is not legal advice, and Blizzard is not affiliated with or
 > endorsing this project. Use it at your own risk.
 
+> **Status / support.** A personal project, maintained on a best-effort
+> basis. Issues and pull requests are welcome in the
+> [issue tracker](https://github.com/ISF/ansible-collection-wowconfig/issues).
+
+## Documentation
+
+The guides live in [`docs/docsite/rst/`](docs/docsite/rst/):
+[Getting started](docs/docsite/rst/getting_started.rst),
+[Inventory layout](docs/docsite/rst/inventory.rst),
+[Importing an existing install](docs/docsite/rst/importing.rst),
+[Safety](docs/docsite/rst/safety.rst),
+[Server sync](docs/docsite/rst/server_sync.rst),
+[Troubleshooting](docs/docsite/rst/troubleshooting.rst),
+[Terms of service](docs/docsite/rst/terms_of_service.rst).
+Module, filter and role reference: `ansible-doc isf.wowconfig.wtf_file`,
+`ansible-doc -t filter isf.wowconfig.wtf_cvars`,
+`ansible-doc -t role isf.wowconfig.wow_client`. Changes per release:
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Scope
 
 The collection only edits the game client's config files (and creates a
@@ -29,7 +48,7 @@ character's own bindings file when asked to). It does not install the game
 or add-ons, does not take backups, and does not copy anything off the
 machine. Backups, versioning and syncing between machines are left to you.
 
-## What it manages (v0.2)
+## What it manages
 
 | What | File | Variable |
 |---|---|---|
@@ -42,26 +61,33 @@ machine. Backups, versioning and syncing between machines are left to you.
 
 Content:
 
-- role `wowconfig.client.wow_client`: the entry point described below.
-- module `wowconfig.client.wtf_file`: merge or replace entries in one WTF
+- role `isf.wowconfig.wow_client`: the entry point described below.
+- module `isf.wowconfig.wtf_file`: merge or replace entries in one WTF
   file. The role uses it, and you can use it directly.
-- filters `wowconfig.client.wtf_cvars`, `wowconfig.client.wtf_bindings`:
+- filters `isf.wowconfig.wtf_cvars`, `isf.wowconfig.wtf_bindings`:
   parse a file into data. `examples/export.yml` uses them to print a
   character's current settings and bindings as role variables.
-- filter `wowconfig.client.wtf_drop_state`: drop the CVars that hold UI
+- filter `isf.wowconfig.wtf_drop_state`: drop the CVars that hold UI
   state rather than settings (see [Exporting](#exporting-what-you-have)).
-- filter `wowconfig.client.wtf_common`: split a list of mappings into the
+- filter `isf.wowconfig.wtf_common`: split a list of mappings into the
   entries they all share and the rest of each.
 - `examples/export_all.yml`: print the whole install (client-wide, account,
   every character) as ready-to-paste role variables.
 
 ## Quick start
 
+The collection is distributed from GitHub only (not Ansible Galaxy). Install
+a release from git, or download the tarball from the
+[releases page](https://github.com/ISF/ansible-collection-wowconfig/releases):
+
 ```sh
-ansible-galaxy collection install ansible.windows   # for Windows targets
-# from a checkout (not on Galaxy yet):
-ansible-galaxy collection build && ansible-galaxy collection install wowconfig-client-*.tar.gz
+ansible-galaxy collection install git+https://github.com/ISF/ansible-collection-wowconfig.git,v0.3.0
+# or: ansible-galaxy collection install isf-wowconfig-0.3.0.tar.gz
 ```
+
+This also installs `ansible.windows`, needed for Windows targets. See
+[Getting started](docs/docsite/rst/getting_started.rst) for Windows prerequisites
+and the first run.
 
 ```yaml
 # host_vars/gaming-pc.yml
@@ -88,7 +114,7 @@ wow_client_characters:
 - hosts: gaming-pc
   gather_facts: false
   roles:
-    - wowconfig.client.wow_client
+    - isf.wowconfig.wow_client
 ```
 
 ```sh
@@ -97,10 +123,10 @@ ansible-playbook playbook.yml                   # with the game closed
 ```
 
 To start from what you already have, see
-[Exporting what you have](#exporting-what-you-have).
+[Importing an existing install](docs/docsite/rst/importing.rst).
 
 See `examples/` and `roles/wow_client/meta/argument_specs.yml` (or
-`ansible-doc -t role wowconfig.client.wow_client`) for all variables.
+`ansible-doc -t role isf.wowconfig.wow_client`) for all variables.
 
 ## Variables
 
@@ -154,163 +180,53 @@ which means game defaults plus the managed bindings.
 ### Character defaults
 
 `wow_client_character_defaults` holds `options`, `bindings` and
-`modified_clicks` (all optional) that apply to every character in
-`wow_client_characters`. For each character they are combined with its own
-entries, key by key, and the character's value wins (`null` in the character
-still removes the line).
-
-Defaults never create a file; they only update a file that exists:
-
-- **Options** go into the character's `config-cache.wtf` (with the
-  character's `options_mode`, `merge` by default). The game writes that file
-  for every character that has logged in, so in practice this always applies.
-  If the character sets `options` itself, the file is created when missing.
-- **Bindings and modified clicks** from the defaults alone (the character
-  sets neither `bindings` nor `modified_clicks`) only update a character's
-  **own** `bindings-cache.wtf` if it already has one. They never create it,
-  because creating it switches the character to "Character Specific Key
-  Bindings". If the character sets `bindings` or `modified_clicks` itself,
-  the file is created as before (seeded per `bindings_seed`), with the
-  defaults merged in.
-
-So a character without its own bindings file keeps using the **account**
-bindings (`wow_client_account_bindings`). To apply a binding everywhere, put
-it in both places, e.g. with a YAML anchor:
-
-```yaml
-wow_client_account_bindings: &common_bindings
-  "`": INTERACTTARGET
-  "'": TOGGLEAUTORUN
-
-wow_client_character_defaults:
-  options:
-    showQuestLevel: 1
-  bindings: *common_bindings     # characters with their own bindings file
-  # or merge more in:  bindings: "{{ wow_client_account_bindings | combine({'V': 'JUMP'}) }}"
-
-wow_client_characters:
-  - realm: Realm
-    name: Charname               # gets showQuestLevel and, if it has its own file, the bindings
-  - realm: Realm
-    name: Altname
-    options:
-      showQuestLevel: 0          # the character wins
-```
+`modified_clicks` applied to every character; the character's own entries
+win, key by key. Defaults never create a file, so they never switch a
+character to "Character Specific Key Bindings"; put bindings meant for
+everyone in `wow_client_account_bindings` too (a YAML anchor avoids writing
+them twice). See [Inventory layout](docs/docsite/rst/inventory.rst).
 
 ### Missing characters
 
-The game creates a character's folder (`WTF/Account/<account>/<realm>/<name>`)
-on the character's first login on that install, so a character list shared
-between several PCs usually names characters some PCs have never seen.
-Before writing anything, the role checks each character's folder (one `stat`
-per character):
-
-- `wow_client_missing_characters: skip` (default): the character is left
-  alone and nothing is created for it. The run prints one line per such
-  character, in the task "Skip characters without a folder":
-  `Realm/Name: character folder not found (not created yet on this install), skipped`.
-- `wow_client_missing_characters: fail`: the run fails before anything is
-  written, listing the missing `realm/name`s. Useful to catch typos.
+A character whose folder does not exist on this install (it was never logged
+in here) is skipped with one line of output, never created
+(`wow_client_missing_characters: skip`, the default), or fails the run before
+anything is written (`fail`). See [Safety](docs/docsite/rst/safety.rst).
 
 ## Exporting what you have
 
 `examples/export_all.yml` reads the whole install, read-only, and prints
-ready-to-paste variables: `wow_client_config` (from `Config.wtf`),
-`wow_client_account_options`, `wow_client_account_bindings`,
-`wow_client_account_modified_clicks`, `wow_client_character_defaults` and
-`wow_client_characters` (every character folder found, each with only what it
-does not share with the defaults).
+ready-to-paste variables (client-wide, account, every character, with the
+shared entries in `wow_client_character_defaults`). Applying the result with
+`--check` reports no changes. See
+[Importing an existing install](docs/docsite/rst/importing.rst).
 
 ```sh
 ANSIBLE_CALLBACK_RESULT_FORMAT=yaml \
-  ansible-playbook -i inventory examples/export_all.yml --limit gaming-pc \
-  -e export_file=/tmp/wow-vars.yml      # optional: also write the YAML on the controller
+  ansible-playbook -i inventory examples/export_all.yml --limit gaming-pc
 ```
 
-It needs `wow_client_install_dir` and `wow_client_account` (and
-`wow_client_flavor`, default `_retail_`) from the inventory or `-e`. Optional:
-`export_extra_state_patterns` (more CVar regexes to leave out) and
-`export_redact` (CVar regexes whose values must never be printed; default any
-name containing `account`).
+## Server sync
 
-- `wow_client_character_defaults.options` holds the options common to every
-  character that has a `config-cache.wtf`; `.bindings` and `.modified_clicks`
-  the ones common to every character with its **own** `bindings-cache.wtf`.
-  Characters without their own bindings file get no `bindings` key, so they
-  keep using the account bindings.
-- CVars that hold UI state rather than settings are left out (filter
-  `wowconfig.client.wtf_drop_state`): tracked quests, collapsed headers,
-  saved camera position, tutorial and "seen" flags, journal and collection
-  filters, last-used choices, caches, and the login/account/realm CVars of
-  `Config.wtf`. The list, with a comment per group, is `STATE_CVAR_PATTERNS`
-  in `plugins/plugin_utils/wtf.py`. Names are matched case-insensitively
-  against the whole name.
-- The result is faithful: applying it with `--check` reports no changes.
-
-Trim it to what you care about. `examples/export.yml` does the same for one
-character (`-e realm=Realm -e character=Charname`), without defaults.
-
-### Server sync
-
-By default the game keeps a copy of your settings, key bindings and macros
-on Blizzard's servers, in addition to the local files, and on login it may
-restore that server copy over the local files. That copy is controlled by
-client-wide CVars in `WTF/Config.wtf` (all default to `1`, meaning on):
-
-| CVar | What it syncs |
-|---|---|
-| `synchronizeSettings` | Master switch: whether client settings are stored on and restored from the server at all. |
-| `synchronizeConfig` | Account and character CVars, i.e. `config-cache.wtf`. |
-| `synchronizeBindings` | Key bindings, i.e. `bindings-cache.wtf`. |
-| `synchronizeMacros` | Macros (`macros-cache.txt`; not managed by this collection). |
-
-Blizzard does not document these CVars officially; the descriptions above
-are the commonly documented behaviour. The `cache.md5` file next to the
-cached files appears to be the client's bookkeeping for this sync.
-
-`wow_client_server_sync` sets the four CVars listed in
-`wow_client_server_sync_cvars`:
-
-- **unset / `null` (default)**: the role leaves them alone and does not touch
-  `Config.wtf` for this at all.
-- **`false`**: sets them to `0`. The client then keeps these settings only in
-  the local files, so the files managed here stay the source of truth and a
-  stale server copy cannot come back over them on the next login. The
-  catch: changes no longer follow your account to another PC through
-  Blizzard.
-- **`true`**: sets them to `1`, the game's default. The server copy may then
-  win over what this collection wrote.
-
-Chat window sync (`synchronizeChatFrames`) is not in that list; set it with
-`wow_client_config` if you want to.
+By default the game keeps a copy of settings, key bindings and macros on
+Blizzard's servers and may restore it over the local files on login.
+`wow_client_server_sync: false` turns that off (the four `synchronize*` CVars
+in `Config.wtf`), so the managed files stay the source of truth; unset leaves
+them alone. See [Server sync](docs/docsite/rst/server_sync.rst).
 
 ## Safety
 
-- **No backups.** The collection does not copy files before changing them;
-  that is deliberately left to you. Back up `<install>/<flavor>/WTF` (the game
-  must be closed) before the first real run and keep your own copies. Without
-  a backup, the only way back from a bad `replace` run is to fix the
-  variables and rerun, or redo the settings in game.
-- **Fails if the game is running.** The game rewrites these files when it
-  exits, so it must be closed. The role checks the process list first
-  (`Wow`, `WowClassic`, `World of Warcraft`, …; see
-  `wow_client_process_names`). Right before writing, the module also checks
-  that the file has not changed since it was read, and fails without
-  writing if it has.
-- **Idempotent.** A second run changes nothing and reports `ok`. Unchanged
-  files are never rewritten.
-- **Check mode and diff.** `--check --diff` shows exactly which lines would
-  change. Values of CVars whose names contain `account` (such as
-  `accountName`) are shown as `<redacted>` in diffs; see `diff_redact`.
-- **Missing characters are skipped, never created.** The game creates a
-  character's folder on its first login. A character whose folder does not
-  exist is skipped with one line of output (or, with
-  `wow_client_missing_characters: fail`, fails the run before anything is
-  written); no stray folder is ever created. See
-  [Missing characters](#missing-characters).
-- **Defaults never create files.** `wow_client_character_defaults` only
-  updates files that exist; in particular it never turns on character-specific
-  key bindings. See [Character defaults](#character-defaults).
+- **No backups.** Back up `<install>/<flavor>/WTF` yourself (game closed)
+  before the first real run.
+- **Fails if the game is running**, and each file is re-checked right before
+  writing.
+- **Idempotent**, with full `--check --diff` support; account CVars are
+  redacted in diffs.
+- **Missing characters are skipped, never created; defaults never create
+  files.**
+
+Details in [Safety](docs/docsite/rst/safety.rst); common errors in
+[Troubleshooting](docs/docsite/rst/troubleshooting.rst).
 
 ## Design
 
@@ -349,16 +265,24 @@ unchanged, and PowerShell 5.1 encoding pitfalls (BOMs) don't apply.
 make unit          # pytest: format parsing/merging
 make integration   # the action plugin and role against localhost, in a temp dir (needs ansible.windows installed)
 make sanity        # ansible-test sanity --venv (copies the tree into an ansible_collections/ layout)
+make docs-lint     # antsibull-docs lint-collection-docs (needs antsibull-docs)
+make docs DEST=dir # build the HTML docs site into dir/html (needs antsibull-docs, sphinx-ansible-theme)
 make hooks         # install the pre-push hook that refuses direct pushes to main
 ```
+
+Every change that users should know about gets a changelog fragment; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 The test fixtures are synthetic files in the client's format (CRLF, no BOM,
 raw `\x02` bytes in some values), written by `tests/unit/fixtures/generate.py`
 into the unit and integration fixture folders. Do not commit files copied
 from a real install: they contain account, realm and character names.
 
-CI (`.github/workflows/ci.yml`) runs the unit tests, `ansible-test sanity`
-and the local integration targets on every push and pull request. Changes
+CI (`.github/workflows/ci.yml`) runs the unit tests, `ansible-test sanity`,
+the local integration targets (also on the oldest supported ansible-core,
+2.16), the docs lint and `antsibull-changelog lint` on every push and pull
+request. Pushing a `v*` tag runs `.github/workflows/release.yml`, which
+builds the collection and attaches the tarball to a GitHub release. Changes
 go through pull requests; `main` only moves by merging one.
 
 ## License

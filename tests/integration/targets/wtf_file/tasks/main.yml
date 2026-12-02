@@ -29,7 +29,7 @@
 
 # --- cvars ---------------------------------------------------------------------
 - name: Options, check mode
-  wowconfig.client.wtf_file: &opts
+  isf.wowconfig.wtf_file: &opts
     path: "{{ char }}/config-cache.wtf"
     format: cvars
     cvars:
@@ -56,7 +56,7 @@
       - st_check.stat.checksum == (lookup('ansible.builtin.file', 'character-config-cache.wtf', rstrip=false) | hash('sha1'))
 
 - name: Options, apply
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     <<: *opts
   register: r_apply
 
@@ -76,7 +76,7 @@
       - (s_opts.content | b64decode) is search('SET closedInfoFrames "\x02')
 
 - name: Options, second run
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     <<: *opts
   register: r_again
 
@@ -85,7 +85,7 @@
 
 # --- bindings ------------------------------------------------------------------
 - name: Bindings, merge
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ char }}/bindings-cache.wtf"
     format: bindings
     bindings: { ctrl-1: MULTIACTIONBAR3BUTTON1, F: SPELL Fishing }
@@ -104,7 +104,7 @@
       - (s_bind.content | b64decode) is search('modifiedclick ALT SELFCAST\r\nbind F SPELL Fishing\r\n$')
 
 - name: Bindings for a character without its own file, seeded from the account file
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ acc }}/Realm/Altname/bindings-cache.wtf"
     format: bindings
     seed_path: "{{ acc }}/bindings-cache.wtf"
@@ -122,7 +122,7 @@
       - (s_seed.content | b64decode) == lookup('ansible.builtin.file', 'account-bindings-cache.wtf', rstrip=false) ~ 'bind V MULTIACTIONBAR3BUTTON1\r\n'
 
 - name: Nothing managed, no file created
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ acc }}/Realm/Altname/config-cache.wtf"
     format: cvars
     cvars: { gone: ~ }
@@ -137,7 +137,7 @@
 
 # --- create: false -------------------------------------------------------------
 - name: create=false on a missing file skips and creates nothing
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ acc }}/Realm/Altname/config-cache.wtf"
     format: cvars
     cvars: { showQuestLevel: 1 }
@@ -145,7 +145,7 @@
   register: r_nocreate
 
 - name: create=false with a missing parent skips too
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ acc }}/Realm/Nobody/bindings-cache.wtf"
     format: bindings
     bindings: { F: JUMP }
@@ -169,7 +169,7 @@
       - not st_nobody.stat.exists
 
 - name: create=false updates an existing file
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ char }}/bindings-cache.wtf"
     format: bindings
     bindings: { G: JUMP }
@@ -193,7 +193,7 @@
     mode: "0644"
 
 - name: Diff hides account CVars
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ tmp.path }}/WTF/Config.wtf"
     format: cvars
     cvars: { synchronizeBindings: 0 }
@@ -210,7 +210,7 @@
 
 # --- errors --------------------------------------------------------------------
 - name: Unknown character folder fails
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ acc }}/Realm/Nobody/bindings-cache.wtf"
     format: bindings
     bindings: { F: JUMP }
@@ -218,7 +218,7 @@
   ignore_errors: true
 
 - name: Unstorable value fails
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ char }}/config-cache.wtf"
     format: cvars
     cvars: { a: 'say "hi"' }
@@ -226,7 +226,7 @@
   ignore_errors: true
 
 - name: Wrong option for the format fails
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ char }}/config-cache.wtf"
     format: cvars
     bindings: { F: JUMP }

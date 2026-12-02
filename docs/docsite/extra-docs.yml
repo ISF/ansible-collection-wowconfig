@@ -1,0 +1,11 @@
+---
+sections:
+  - title: Guides
+    toctree:
+      - getting_started
+      - inventory
+      - importing
+      - safety
+      - server_sync
+      - troubleshooting
+      - terms_of_service

@@ -68,7 +68,7 @@
     label: "{{ item.realm }}/{{ item.name }}"
 
 - name: Client-wide CVars (Config.wtf)
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ __wow_client_wtf }}/Config.wtf"
     format: cvars
     cvars: >-
@@ -78,7 +78,7 @@
   when: wow_client_config | length > 0 or wow_client_server_sync is not none
 
 - name: Account options (config-cache.wtf)
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ __wow_client_account_dir }}/config-cache.wtf"
     format: cvars
     mode: "{{ wow_client_account_options_mode }}"
@@ -86,7 +86,7 @@
   when: wow_client_account_options | length > 0
 
 - name: Account key bindings (bindings-cache.wtf)
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: "{{ __wow_client_account_dir }}/bindings-cache.wtf"
     format: bindings
     mode: "{{ wow_client_account_bindings_mode }}"

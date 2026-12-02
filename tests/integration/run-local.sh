@@ -8,8 +8,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/ansible_collections/wowconfig"
-ln -s "$root" "$work/ansible_collections/wowconfig/client"
+mkdir -p "$work/ansible_collections/isf"
+ln -s "$root" "$work/ansible_collections/isf/wowconfig"
 printf '[defaults]\ninterpreter_python = auto_silent\n' > "$work/ansible.cfg"
 cat > "$work/play.yml" <<'PLAY'
 - hosts: localhost

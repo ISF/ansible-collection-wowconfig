@@ -5,4 +5,4 @@
   hosts: gaming-pc
   gather_facts: false
   roles:
-    - role: wowconfig.client.wow_client
+    - role: isf.wowconfig.wow_client

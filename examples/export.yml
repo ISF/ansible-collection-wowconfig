@@ -29,10 +29,10 @@
         # UI state (tracked quests, collapsed headers, camera position, ...)
         # is left out; see the wtf_drop_state filter.
         options: >-
-          {{ (files.results[0].content | wowconfig.client.wtf_cvars(b64=true) | wowconfig.client.wtf_drop_state)
+          {{ (files.results[0].content | isf.wowconfig.wtf_cvars(b64=true) | isf.wowconfig.wtf_drop_state)
              if files.results[0].content is defined else {} }}
         bindings: >-
-          {{ (files.results[1].content | wowconfig.client.wtf_bindings(b64=true))
+          {{ (files.results[1].content | isf.wowconfig.wtf_bindings(b64=true))
              if files.results[1].content is defined else {'bindings': {}, 'modified_clicks': {}} }}
         entry:
           realm: "{{ realm }}"

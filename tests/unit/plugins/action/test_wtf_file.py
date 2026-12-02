@@ -9,7 +9,7 @@ import pytest
 
 from ansible.errors import AnsibleActionFail
 
-from ansible_collections.wowconfig.client.plugins.action.wtf_file import ActionModule
+from ansible_collections.isf.wowconfig.plugins.action.wtf_file import ActionModule
 
 
 class FakeTask(object):

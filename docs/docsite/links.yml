@@ -1,0 +1,16 @@
+---
+# Links for the collection docs site (antsibull-docs). The repository and
+# issue tracker links come from galaxy.yml.
+edit_on_github:
+  repository: ISF/ansible-collection-wowconfig
+  branch: main
+  path_prefix: ''
+
+extra_links:
+  - description: Changelog
+    url: https://github.com/ISF/ansible-collection-wowconfig/blob/main/CHANGELOG.md
+  - description: Releases (collection tarballs)
+    url: https://github.com/ISF/ansible-collection-wowconfig/releases
+
+# No chat rooms, forums or mailing lists: use the issue tracker.
+communication: {}

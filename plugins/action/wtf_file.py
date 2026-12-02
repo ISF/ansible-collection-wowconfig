@@ -1,6 +1,6 @@
 # Copyright: (c) 2026, Ivan Sichmann Freitas
 # GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
-"""Action plugin for wowconfig.client.wtf_file.
+"""Action plugin for isf.wowconfig.wtf_file.
 
 All parsing and merging happens on the controller (plugin_utils/wtf.py), so
 the same tested code serves Windows, macOS and Linux targets. The target only
@@ -24,7 +24,7 @@ from ansible.errors import AnsibleActionFail
 from ansible.module_utils.common.text.converters import to_bytes, to_native, to_text
 from ansible.plugins.action import ActionBase
 
-from ansible_collections.wowconfig.client.plugins.plugin_utils import wtf
+from ansible_collections.isf.wowconfig.plugins.plugin_utils import wtf
 
 ARGUMENT_SPEC = dict(
     path=dict(type="str", required=True),

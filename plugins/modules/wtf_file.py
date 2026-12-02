@@ -21,7 +21,7 @@ description:
     module works the same against Windows, macOS and Linux.
   - The game must not be running; it rewrites these files when it exits. The
     module re-checks the file right before writing and fails if it changed
-    since it was read. The C(wowconfig.client.wow_client) role also checks for
+    since it was read. The C(isf.wowconfig.wow_client) role also checks for
     the game process first.
   - The module does not back up the file before changing it. Back up the
     C(WTF) folder yourself before the first real run; use check mode with
@@ -127,7 +127,7 @@ seealso:
 
 EXAMPLES = r"""
 - name: Character key bindings, merged into the existing file
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: 'C:/Program Files (x86)/World of Warcraft/_retail_/WTF/Account/12345678#1/Realm/Charname/bindings-cache.wtf'
     format: bindings
     seed_path: 'C:/Program Files (x86)/World of Warcraft/_retail_/WTF/Account/12345678#1/bindings-cache.wtf'
@@ -139,7 +139,7 @@ EXAMPLES = r"""
       SELFCAST: NONE
 
 - name: Update a character's own bindings file only if the game already wrote one
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: 'C:/Program Files (x86)/World of Warcraft/_retail_/WTF/Account/12345678#1/Realm/Charname/bindings-cache.wtf'
     format: bindings
     create: false
@@ -147,7 +147,7 @@ EXAMPLES = r"""
       "`": INTERACTTARGET
 
 - name: Turn off server sync of settings, bindings and macros
-  wowconfig.client.wtf_file:
+  isf.wowconfig.wtf_file:
     path: /Applications/World of Warcraft/_retail_/WTF/Config.wtf
     format: cvars
     cvars:

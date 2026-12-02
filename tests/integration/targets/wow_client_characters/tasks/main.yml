@@ -62,7 +62,7 @@
   block:
     - name: Apply in fail mode
       ansible.builtin.include_role:
-        name: wowconfig.client.wow_client
+        name: isf.wowconfig.wow_client
       vars:
         <<: *vars
         wow_client_missing_characters: fail
@@ -91,7 +91,7 @@
 # --- skip mode (default) ------------------------------------------------------------
 - name: Apply (missing characters skipped)
   ansible.builtin.include_role:
-    name: wowconfig.client.wow_client
+    name: isf.wowconfig.wow_client
   vars: *vars
 
 - name: Read results
@@ -132,7 +132,7 @@
 
 - name: Second run changes nothing
   ansible.builtin.include_role:
-    name: wowconfig.client.wow_client
+    name: isf.wowconfig.wow_client
   vars: *vars
 
 - name: Files after the second run

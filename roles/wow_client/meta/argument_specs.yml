@@ -6,7 +6,76 @@ argument_specs:
       - Manages per-character and account-wide settings (C(config-cache.wtf)),
         key bindings (C(bindings-cache.wtf)) and client-wide CVars (C(Config.wtf)).
       - Fails if the game is running. Takes no backups; back up the C(WTF) folder yourself.
+      - Characters whose folder does not exist on the target are skipped (or fail
+        the run, see O(wow_client_missing_characters)); nothing is created for them.
+      - Parsing and merging run on the controller (see M(isf.wowconfig.wtf_file));
+        the target only needs the stock C(stat), C(slurp) and C(copy) modules, or
+        their C(ansible.windows) versions on Windows.
     author: Ivan Sichmann Freitas (@ISF)
+    version_added: 0.1.0
+    requirements:
+      - The C(ansible.windows) collection, for Windows targets.
+    notes:
+      - Run with the game closed. The game rewrites these files when it exits.
+      - Unset options are left alone. Every file is merged by default, so the role
+        only changes the entries you list.
+    seealso:
+      - module: isf.wowconfig.wtf_file
+      - plugin: isf.wowconfig.wtf_cvars
+        plugin_type: filter
+      - plugin: isf.wowconfig.wtf_bindings
+        plugin_type: filter
+      - ref: ansible_collections.isf.wowconfig.docsite.inventory
+        description: Inventory layout guide.
+      - ref: ansible_collections.isf.wowconfig.docsite.safety
+        description: Safety guide.
+    attributes:
+      check_mode:
+        description: Can run in check_mode and return changed status prediction without modifying target.
+        support: full
+      diff_mode:
+        description: Will return details on what has changed (or possibly needs changing in check_mode), when in diff mode.
+        support: full
+      platform:
+        description: Target OS/families that can be operated against.
+        support: full
+        platforms: [posix, windows]
+    examples: |
+      # host_vars/gaming-pc.yml
+      wow_client_install_dir: 'C:/Program Files (x86)/World of Warcraft'
+      wow_client_flavor: _retail_
+      wow_client_account: ACC
+      wow_client_server_sync: false
+
+      wow_client_config:
+        autoLootDefault: 1
+
+      wow_client_account_bindings: &common_bindings
+        "`": INTERACTTARGET
+        "'": TOGGLEAUTORUN
+
+      wow_client_character_defaults:
+        options:
+          showQuestLevel: 1
+        bindings: *common_bindings
+
+      wow_client_characters:
+        - realm: Realm One
+          name: Alpha
+          bindings:
+            CTRL-1: MULTIACTIONBAR2BUTTON1
+            BUTTON4: NONE
+        - realm: Realm One
+          name: Beta
+          options:
+            showQuestLevel: 0
+
+      # playbook.yml
+      - name: Configure the World of Warcraft client
+        hosts: gaming-pc
+        gather_facts: false
+        roles:
+          - isf.wowconfig.wow_client
     options:
       wow_client_install_dir:
         type: str
@@ -45,7 +114,7 @@ argument_specs:
             type: str
             choices: [merge, replace]
             default: merge
-            description: See M(wowconfig.client.wtf_file) O(wowconfig.client.wtf_file#module:mode).
+            description: See M(isf.wowconfig.wtf_file) O(isf.wowconfig.wtf_file#module:mode).
           bindings:
             type: dict
             description:
@@ -63,7 +132,7 @@ argument_specs:
             type: str
             choices: [merge, replace]
             default: merge
-            description: See M(wowconfig.client.wtf_file) O(wowconfig.client.wtf_file#module:mode).
+            description: See M(isf.wowconfig.wtf_file) O(isf.wowconfig.wtf_file#module:mode).
           bindings_seed:
             type: str
             choices: [account, none]
@@ -74,6 +143,7 @@ argument_specs:
               - Creating the file makes the character use character-specific bindings.
       wow_client_missing_characters:
         type: str
+        version_added: 0.2.0
         choices: [skip, fail]
         default: skip
         description:
@@ -85,6 +155,7 @@ argument_specs:
           - V(fail) fails before anything is written.
       wow_client_character_defaults:
         type: dict
+        version_added: 0.2.0
         default: {}
         description:
           - Entries applied to every character of O(wow_client_characters),

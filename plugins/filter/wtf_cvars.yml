@@ -20,7 +20,7 @@ EXAMPLES: |
       src: /Applications/World of Warcraft/_retail_/WTF/Account/12345678#1/Realm/Charname/config-cache.wtf
     register: file
   - ansible.builtin.debug:
-      msg: "{{ file.content | wowconfig.client.wtf_cvars(b64=true) }}"
+      msg: "{{ file.content | isf.wowconfig.wtf_cvars(b64=true) }}"
 RETURN:
   _value:
     description: 'Mapping of CVar name (as written) to value.'

@@ -2,7 +2,7 @@
 VENV ?= .venv
 PY := $(VENV)/bin/python
 
-.PHONY: test unit integration sanity venv build hooks
+.PHONY: test unit integration sanity venv build hooks docs-lint changelog-lint docs
 
 test: unit integration
 
@@ -17,12 +17,24 @@ unit: $(PY)
 integration:
 	tests/integration/run-local.sh
 
-# ansible-test needs the checkout at .../ansible_collections/wowconfig/client.
+# ansible-test needs the checkout at .../ansible_collections/isf/wowconfig.
 sanity:
 	tests/sanity/run.sh
 
 build:
 	ansible-galaxy collection build --force
+
+# Docs and changelog lint (pip install antsibull-docs antsibull-changelog).
+docs-lint:
+	tests/docs/lint.sh
+
+changelog-lint:
+	antsibull-changelog lint
+
+# HTML docs site into $(DEST)/html, outside the repo (make docs DEST=/some/dir).
+docs:
+	@test -n "$(DEST)" || { echo "usage: make docs DEST=<dir>"; exit 2; }
+	scripts/build-docs.sh "$(DEST)"
 
 # Refuse direct pushes to main (override: ALLOW_PUSH_MAIN=1 git push ...).
 hooks:
